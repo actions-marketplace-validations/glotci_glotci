@@ -66,6 +66,7 @@
   .notice pre { background: var(--code-bg); color: var(--code-fg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; margin: 14px 0 0; }
 
   .pricing { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: stretch; }
+  .pricing.two { grid-template-columns: repeat(2, 1fr); max-width: 760px; }
   .plan { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; }
   .plan.feat { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
   .plan h3 { margin: 0; font-size: 18px; }
@@ -88,7 +89,7 @@
 
   @media (max-width: 860px) {
     .hero { grid-template-columns: 1fr; padding-top: 28px; }
-    .grid3, .pricing { grid-template-columns: 1fr; }
+    .grid3, .pricing, .pricing.two { grid-template-columns: 1fr; }
     nav a.hide-sm { display: none; }
   }
 </style>
@@ -111,7 +112,7 @@
       <p class="lede">Claude Code adds ten new UI strings before lunch. glotci translates only what changed, with your own LLM key, checks every string, and opens a pull request. Open source, no account, translations stay in your repo.</p>
       <div class="actions">
         <a class="btn primary" href="https://github.com/glotci/glotci">Get started on GitHub</a>
-        <a class="btn ghost" href="#pricing">Pre-order for teams</a>
+        <a class="btn ghost" href="#review">Review translations</a>
       </div>
       <div class="install">npx glotci init &amp;&amp; npx glotci run</div>
     </div>
@@ -136,6 +137,18 @@ messages/ja.json: <span class="key">0 missing, 1 changed, 0 removed</span>
       <div class="card"><h3>1. Only what changed</h3><p>No full re-translation, no drift. Your existing translations are adopted on the first run, so switching costs nothing.</p></div>
       <div class="card"><h3>2. Checked before it lands</h3><p>Placeholders, tags, ICU plurals and glossary terms are verified. A failing string is retried with the problem explained to the model.</p></div>
       <div class="card"><h3>3. A pull request, not a dashboard</h3><p>The GitHub Action opens one translation PR per push. <code>glotci check</code> blocks merges with missing or broken strings, without calling any model.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="review">
+  <div class="wrap">
+    <h2>Review before it ships</h2>
+    <p class="sub"><code>npx glotci review</code> opens a local page where a translator, PM or developer reads each new string next to its source, edits it and approves it. Edits go through the same placeholder, plural and glossary checks. Approvals are stored in <code>glotci.lock</code>, so they travel with the pull request, and <code>glotci check --require-review</code> blocks merges until every translation has been approved.</p>
+    <div class="grid3">
+      <div class="card"><h3>Source and translation side by side</h3><p>Placeholders and tags are highlighted, so it is obvious what has to survive.</p></div>
+      <div class="card"><h3>Approval that expires</h3><p>Change the English text or the translation and the string needs review again. Nothing goes stale silently.</p></div>
+      <div class="card"><h3>Runs on your machine</h3><p>No account and no upload. The page talks only to the glotci process in your repository.</p></div>
     </div>
   </div>
 </section>
@@ -171,8 +184,8 @@ npx glotci run</pre>
 <section id="pricing">
   <div class="wrap">
     <h2>Pricing</h2>
-    <p class="sub">The CLI and GitHub Action are free and MIT-licensed, forever. You pay your model provider directly. The team features below are being built now; pre-ordering funds them and gets you in first.</p>
-    <div class="pricing">
+    <p class="sub">The CLI and GitHub Action are free and MIT-licensed. You pay your model provider directly. A Team license unlocks unlimited approvals in <code>glotci review</code>.</p>
+    <div class="pricing two">
       <div class="plan">
         <h3>Open source</h3>
         <div class="price">$0</div>
@@ -183,37 +196,25 @@ npx glotci run</pre>
           <li>Placeholder, plural and glossary checks</li>
           <li>Incremental lock file</li>
           <li>Paraglide, i18next, next-intl JSON</li>
+          <li><code>glotci review</code>: 25 approvals per repository</li>
         </ul>
         <a class="btn ghost" href="https://github.com/glotci/glotci">Use it now</a>
       </div>
       <div class="plan feat">
         <h3>Team</h3>
         <div class="price">$29<small> / month</small></div>
-        <p class="who">Up to 3 repositories</p>
+        <p class="who">For one team, any number of repositories</p>
         <ul>
-          <li class="soon">Review UI for translators and PMs <span class="tag">building</span></li>
-          <li class="soon">Shared glossary across repos <span class="tag">building</span></li>
-          <li class="soon">Translation memory <span class="tag">building</span></li>
-          <li class="soon">Quality report on every PR <span class="tag">building</span></li>
-          <li>Direct line to the maintainer</li>
+          <li>Unlimited approvals in <code>glotci review</code></li>
+          <li>License key by email right after purchase</li>
+          <li>Setup help and a direct line to the maintainer</li>
+          <li>Your file formats first on the roadmap</li>
+          <li>Cancel any time</li>
         </ul>
-        <a class="btn primary" href="https://buy.polar.sh/polar_cl_CbbdYfRbINkvBsNKy6OwfKTbfzO5DCWhcUU671CjdE4">Pre-order Team</a>
-      </div>
-      <div class="plan">
-        <h3>Business</h3>
-        <div class="price">$99<small> / month</small></div>
-        <p class="who">Unlimited repositories</p>
-        <ul>
-          <li class="soon">Everything in Team <span class="tag">building</span></li>
-          <li class="soon">Roles and approval rules <span class="tag">building</span></li>
-          <li class="soon">Audit log of changes <span class="tag">building</span></li>
-          <li>Priority on your file formats</li>
-          <li>Invoice billing</li>
-        </ul>
-        <a class="btn ghost" href="https://buy.polar.sh/polar_cl_ZSoRxA3wOiiHRn0NbE5HcCn9tokrqlKbbINi21H7eSZ">Pre-order Business</a>
+        <a class="btn primary" href="https://buy.polar.sh/polar_cl_CbbdYfRbINkvBsNKy6OwfKTbfzO5DCWhcUU671CjdE4">Buy Team</a>
       </div>
     </div>
-    <p class="fine">Pre-orders are billed now and fully refundable on request until the feature you paid for ships. Items marked <em>building</em> do not exist yet.</p>
+    <p class="fine">Planned next, not part of any plan yet: shared glossary across repositories, translation memory, YAML/PO/XLIFF and mobile formats. Tell us what you need in an <a href="https://github.com/glotci/glotci/issues">issue</a>.</p>
   </div>
 </section>
 
@@ -222,8 +223,8 @@ npx glotci run</pre>
     <h2>Questions</h2>
     <details><summary>Where do my strings go?</summary><p>Only to the model provider you configure, with your key. glotci has no server. With Ollama, nothing leaves your machine.</p></details>
     <details><summary>Which file formats are supported?</summary><p>JSON message files today: nested (i18next, next-intl, vue-i18n) and flat (Paraglide / inlang). YAML, PO, XLIFF and mobile formats are next; tell us which one you need.</p></details>
-    <details><summary>How much does translation cost?</summary><p>You pay your provider per token. glotci sends only missing and changed strings, in batches, so a typical push costs cents.</p></details>
-    <details><summary>Why pre-order something that isn't built?</summary><p>So we build what teams will pay for, not what we guess. If the team features don't ship, you get your money back.</p></details>
+    <details><summary>How much does translation cost?</summary><p>You pay your provider per token. glotci sends only missing and changed strings, in batches, so the cost follows what you change, not the size of your project.</p></details>
+    <details><summary>The CLI is open source. What stops me from removing the license check?</summary><p>Nothing. The check is an honour system: if your team relies on <code>glotci review</code>, a license is how you keep the project going.</p></details>
     <details><summary>Who is behind this?</summary><p>An independent developer. Questions: <a href="https://github.com/glotci/glotci/issues">open an issue on GitHub</a>.</p></details>
   </div>
 </section>

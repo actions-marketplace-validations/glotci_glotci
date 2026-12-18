@@ -230,3 +230,90 @@ test("--all re-translates existing strings; changed instructions are detected un
   assert.deepEqual(runCheck(dir), []);
   await assert.rejects(runTranslate(dir, { provider: forced, refresh: ["fr"], log: () => {} }), /Not a target locale/);
 });
+
+test("review: approval is stored per key and lapses when the source or the text changes", async () => {
+  const { reviewItems, saveReview, unreviewedProblems } = await import("../src/review.js");
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en", targetLocales: ["de"], files: [{ path: "[locale].json" }] },
+    "en.json": { nav: { home: "Home {name}" }, bye: "Bye" },
+  });
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  assert.deepEqual(reviewItems(dir).items.map((i) => [i.id, i.status]), [["nav.home", "needs-review"], ["bye", "needs-review"]]);
+  assert.equal(unreviewedProblems(dir).length, 2);
+
+  // An edit that breaks a placeholder is refused and nothing is written.
+  const bad = saveReview(dir, { file: "[locale].json", locale: "de", id: "nav.home", text: "Start {nom}" });
+  assert.equal(bad.ok, false);
+  assert.equal(read(dir, "de.json").nav.home, "[de] Home {name}");
+
+  assert.equal(saveReview(dir, { file: "[locale].json", locale: "de", id: "nav.home", text: "Start {name}" }).ok, true);
+  assert.deepEqual(read(dir, "de.json"), { nav: { home: "Start {name}" }, bye: "[de] Bye" });
+  assert.deepEqual(reviewItems(dir).items.map((i) => i.status), ["reviewed", "needs-review"]);
+  assert.deepEqual(runCheck(dir), [], "a reviewer's edit keeps the string up to date");
+
+  // A later translation run must keep the review state.
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  assert.equal(reviewItems(dir).items[0].status, "reviewed");
+
+  // Changing the source makes the key outdated; re-translating it makes it need review again.
+  fs.writeFileSync(path.join(dir, "en.json"), JSON.stringify({ nav: { home: "Go home {name}" }, bye: "Bye" }));
+  assert.equal(reviewItems(dir).items[0].status, "outdated");
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  assert.equal(reviewItems(dir).items[0].status, "needs-review");
+
+  // Saving without approving removes an earlier approval.
+  saveReview(dir, { file: "[locale].json", locale: "de", id: "bye", text: "Tschüss" });
+  saveReview(dir, { file: "[locale].json", locale: "de", id: "bye", text: "Tschüss!", approve: false });
+  assert.equal(reviewItems(dir).items[1].status, "needs-review");
+});
+
+test("review server: token and host are required; free tier stops approvals at the limit", async () => {
+  const { startReviewServer } = await import("../src/review-server.js");
+  const { FREE_REVIEWS } = await import("../src/license.js");
+  const strings = Object.fromEntries(Array.from({ length: FREE_REVIEWS + 1 }, (_, n) => [`k${n}`, `Text ${n}`]));
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en", targetLocales: ["de"], files: [{ path: "[locale].json" }] },
+    "en.json": strings,
+  });
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  const srv = await startReviewServer(dir, { license: { licensed: false, reason: "no license key" } });
+  try {
+    const base = new URL(srv.url).origin;
+    assert.equal((await fetch(`${base}/api/state`)).status, 403);
+    const h = { "x-glotci-token": srv.token, "content-type": "application/json" };
+    const state = await (await fetch(`${base}/api/state`, { headers: h })).json();
+    assert.equal(state.items.length, FREE_REVIEWS + 1);
+    assert.equal(state.license.freeLeft, FREE_REVIEWS);
+    let last;
+    for (const i of state.items) {
+      last = await fetch(`${base}/api/save`, { method: "POST", headers: h, body: JSON.stringify({ file: i.file, locale: i.locale, id: i.id, text: i.translation }) });
+      if (last.status !== 200) break;
+    }
+    assert.equal(last.status, 402);
+    assert.match((await last.json()).errors[0], /free tier/i);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("license: Polar responses map to licensed / not licensed, with an offline grace period", async () => {
+  const { getLicense } = await import("../src/license.js");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "glotci-home-"));
+  const env = { GLOTCI_LICENSE_KEY: "GLOTCI-TEST" };
+  process.env.XDG_CONFIG_HOME = home;
+  const respond = (status, body) => async (url, init) => {
+    assert.equal(JSON.parse(init.body).key, "GLOTCI-TEST");
+    return { status, json: async () => body };
+  };
+  assert.equal((await getLicense({ env, fetchImpl: respond(200, { status: "granted" }) })).licensed, true);
+  assert.equal((await getLicense({ env, fetchImpl: respond(404, {}) })).licensed, false);
+  assert.equal((await getLicense({ env: {}, fetchImpl: respond(200, { status: "granted" }) })).reason, "no license key");
+
+  // Stored key validated recently keeps working when Polar is unreachable, but not after 7 days.
+  const { activateLicense } = await import("../src/license.js");
+  await activateLicense("GLOTCI-TEST", { fetchImpl: respond(200, { status: "granted" }), now: 1_000 });
+  const down = async () => { throw new Error("offline"); };
+  assert.deepEqual((await getLicense({ env: {}, fetchImpl: down, now: 2_000 })).offline, true);
+  assert.equal((await getLicense({ env: {}, fetchImpl: down, now: 1_000 + 8 * 86_400_000 })).licensed, false);
+  delete process.env.XDG_CONFIG_HOME;
+});

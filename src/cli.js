@@ -3,6 +3,9 @@ import path from "node:path";
 import { CONFIG_FILE, loadConfig, validateConfig } from "./config.js";
 import { runTranslate, runCheck, staleContexts } from "./run.js";
 import { loadLock } from "./config.js";
+import { unreviewedProblems } from "./review.js";
+import { startReviewServer, openBrowser } from "./review-server.js";
+import { getLicense, activateLicense, removeStoredLicense, FREE_REVIEWS } from "./license.js";
 import { createProvider } from "./providers.js";
 import { fromLingoConfig, fromInlangSettings, detectExisting } from "./migrate.js";
 
@@ -16,14 +19,22 @@ Usage:
                                or glossary); missing and changed strings are still translated everywhere
   glotci run --all             same as --refresh for every target locale
   glotci check                 fail if any string is missing, out of date or breaks a check (no LLM calls)
+  glotci check --require-review  also fail on translations nobody has approved in glotci review
+  glotci review                open a local page to review, edit and approve translations
+                               (free for ${FREE_REVIEWS} approvals per repository; unlimited with a Team license)
+  glotci license <key>         save your glotci Team license key for this computer
+  glotci license status | remove
 
 Options:
   --cwd <dir>                  project directory (default: current directory)
   --force                      overwrite an existing glotci.json (init, migrate-from-lingo)
   --locale <de,pl>             limit the whole run to these locales (local use; CI should cover all locales)
+  --port <n>                   port for glotci review (default: a free port)
+  --no-open                    do not open the browser (glotci review)
 
 Keys are read from the environment: ANTHROPIC_API_KEY (or \`ant auth login\`), OPENAI_API_KEY,
-OPENROUTER_API_KEY, MISTRAL_API_KEY, or GLOTCI_API_KEY for any OpenAI-compatible endpoint.`;
+OPENROUTER_API_KEY, MISTRAL_API_KEY, or GLOTCI_API_KEY for any OpenAI-compatible endpoint.
+A Team license key can also come from GLOTCI_LICENSE_KEY.`;
 
 function parseArgs(argv) {
   const args = { _: [] };
@@ -35,6 +46,9 @@ function parseArgs(argv) {
     else if (a === "--all") args.refresh = true;
     else if (a === "--refresh") args.refresh = (argv[++i] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     else if (a === "--locale") args.locales = (argv[++i] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+    else if (a === "--require-review") args.requireReview = true;
+    else if (a === "--port") args.port = Number(argv[++i]);
+    else if (a === "--no-open") args.noOpen = true;
     else if (a === "-h" || a === "--help") args.help = true;
     else args._.push(a);
   }
@@ -120,16 +134,53 @@ export async function main(argv) {
   }
 
   if (cmd === "check") {
+    const cfg = loadConfig(cwd);
     const problems = runCheck(cwd);
+    if (args.requireReview || cfg.review?.required) problems.push(...unreviewedProblems(cwd));
     printStaleContexts(staleContexts(loadConfig(cwd), loadLock(cwd)));
     if (!problems.length) {
       console.log("All translations are present, up to date and pass the checks.");
       return 0;
     }
     for (const p of problems) console.error(`  ${p}`);
-    console.error(`${problems.length} problem(s). Run "glotci run" to fix missing and out-of-date strings.`);
+    const unreviewed = problems.filter((p) => p.endsWith("has not been reviewed")).length;
+    const hints = [];
+    if (problems.length > unreviewed) hints.push(`"glotci run" fixes missing and out-of-date strings`);
+    if (unreviewed) hints.push(`"glotci review" approves the ${unreviewed} unreviewed one(s)`);
+    console.error(`${problems.length} problem(s). ${hints.join("; ")}.`);
     stepSummary(`### glotci check: ${problems.length} problem(s)\n\n${problems.slice(0, 50).map((p) => `- ${p}`).join("\n")}\n`);
     return 1;
+  }
+
+  if (cmd === "review") {
+    loadConfig(cwd);
+    const { url, close } = await startReviewServer(cwd, { port: Number.isFinite(args.port) ? args.port : 0 });
+    console.log(`glotci review is running at\n  ${url}\nPress Ctrl+C to stop.`);
+    if (!args.noOpen) openBrowser(url);
+    await new Promise((resolve) => {
+      const stop = () => close().then(resolve);
+      process.once("SIGINT", stop);
+      process.once("SIGTERM", stop);
+    });
+    return 0;
+  }
+
+  if (cmd === "license") {
+    const sub = args._[1];
+    if (!sub || sub === "status") {
+      const lic = await getLicense();
+      if (lic.licensed) console.log(`Licensed (${lic.source})${lic.offline ? ", validated offline" : ""}.`);
+      else console.log(`No valid license: ${lic.reason}. Free tier: ${FREE_REVIEWS} approvals per repository.`);
+      return 0;
+    }
+    if (sub === "remove") {
+      removeStoredLicense();
+      console.log("Removed the stored license key.");
+      return 0;
+    }
+    const file = await activateLicense(sub);
+    console.log(`License key is valid and saved to ${file}.`);
+    return 0;
   }
 
   console.error(`Unknown command "${cmd}".\n\n${HELP}`);

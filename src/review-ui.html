@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>glotci review</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #fbfbfa; --panel: #ffffff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e3df;
+    --accent: #2457d6; --on-accent: #ffffff; --ok: #1f7a4d; --warn: #9a6400; --bad: #b3261e; --ph: #efeee9;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --panel: #1d1d1b; --ink: #ecebe6; --muted: #9b9a94; --line: #33332f;
+      --accent: #7ea2ff; --on-accent: #10121a; --ok: #5cc493; --warn: #e3b35a; --bad: #ff8a80; --ph: #2b2b28; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; background: var(--bg); color: var(--ink); }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1100px; margin: 0 auto; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  h1 { font-size: 16px; margin: 0 8px 0 0; }
+  .counts { display: flex; gap: 12px; color: var(--muted); font-size: 13px; }
+  .counts b { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .filters { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
+  select, input[type=search] { font: inherit; font-size: 14px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); }
+  input[type=search] { width: 200px; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px 20px 80px; }
+  .notice { padding: 10px 14px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel); margin-bottom: 14px; font-size: 14px; }
+  .notice a { color: var(--accent); }
+  .item { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin-bottom: 12px; }
+  .item.focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .meta { display: flex; gap: 10px; align-items: baseline; font-size: 13px; color: var(--muted); margin-bottom: 8px; flex-wrap: wrap; }
+  .key { font-family: ui-monospace, Consolas, monospace; color: var(--ink); }
+  .badge { font-size: 12px; padding: 1px 8px; border-radius: 99px; border: 1px solid currentColor; }
+  .s-reviewed { color: var(--ok); } .s-needs-review { color: var(--accent); } .s-outdated { color: var(--warn); } .s-missing { color: var(--bad); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 760px) { .cols { grid-template-columns: 1fr; } }
+  .label { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  .source { white-space: pre-wrap; word-break: break-word; padding: 8px 10px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); min-height: 42px; }
+  .ph { background: var(--ph); border-radius: 4px; padding: 0 3px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; }
+  textarea { width: 100%; min-height: 64px; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--ink); resize: vertical; }
+  textarea:focus, select:focus, input:focus, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .msgs { font-size: 13px; margin-top: 6px; }
+  .msgs .e { color: var(--bad); } .msgs .w { color: var(--warn); }
+  .actions { display: flex; gap: 8px; margin-top: 10px; align-items: center; }
+  button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+  button:disabled { opacity: .5; cursor: default; }
+  .hint { font-size: 12px; color: var(--muted); margin-left: auto; }
+  .empty { text-align: center; color: var(--muted); padding: 60px 0; }
+  .toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg); padding: 8px 14px; border-radius: 8px; font-size: 14px; opacity: 0; transition: opacity .2s; pointer-events: none; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <div class="bar">
+    <h1>glotci review</h1>
+    <div class="counts" id="counts"></div>
+    <div class="filters">
+      <select id="locale" aria-label="Locale"></select>
+      <select id="status" aria-label="Status">
+        <option value="todo">To review</option>
+        <option value="needs-review">Needs review</option>
+        <option value="reviewed">Reviewed</option>
+        <option value="outdated">Outdated</option>
+        <option value="missing">Missing</option>
+        <option value="all">All</option>
+      </select>
+      <input type="search" id="q" placeholder="Search keys or text" aria-label="Search">
+      <button id="approveAll" title="Approve every shown string that passes the checks">Approve shown</button>
+    </div>
+  </div>
+</header>
+<main>
+  <div id="notice"></div>
+  <div id="list"></div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+"use strict";
+const token = new URLSearchParams(location.hash.slice(1)).get("token");
+let state = null;
+let focusIndex = 0;
+const $ = (id) => document.getElementById(id);
+
+async function api(path, body) {
+  const res = await fetch(path, {
+    method: body ? "POST" : "GET",
+    headers: { "x-glotci-token": token || "", ...(body ? { "content-type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await res.json().catch(() => ({ ok: false, errors: ["Unexpected response"] }));
+  if (res.status === 403 && !body) throw new Error("This page needs the link printed by `glotci review` (it contains a session token).");
+  return data;
+}
+
+function toast(msg) {
+  const t = $("toast");
+  t.textContent = msg;
+  t.classList.add("show");
+  clearTimeout(toast.timer);
+  toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+function el(tag, attrs = {}, ...children) {
+  const n = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "class") n.className = v;
+    else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
+    else n.setAttribute(k, v);
+  }
+  for (const c of children) if (c != null) n.append(c);
+  return n;
+}
+
+// Shows placeholders and tags as chips so reviewers see what must survive translation.
+function withPlaceholders(text) {
+  const frag = document.createDocumentFragment();
+  // {{mustache}}, {simple} arguments, the head of ICU plural/select ("{count, plural,"), # in plurals,
+  // printf (%s, %1$d) and tags (<b>, </0>).
+  const re = /(\{\{\s*[\w.]+\s*\}\}|\{\s*[A-Za-z_][\w.]*\s*\}|\{\s*[A-Za-z_][\w.]*\s*,\s*\w+\s*,|#|%(?:\d+\$)?[sdif@]|<\/?[A-Za-z0-9]+[^<>]*>)/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) frag.append(text.slice(last, m.index));
+    frag.append(el("span", { class: "ph" }, m[0]));
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) frag.append(text.slice(last));
+  return frag;
+}
+
+function visibleItems() {
+  const loc = $("locale").value, st = $("status").value, q = $("q").value.trim().toLowerCase();
+  return state.items.filter((i) =>
+    (loc === "all" || i.locale === loc) &&
+    (st === "all" || (st === "todo" ? i.status === "needs-review" : i.status === st)) &&
+    (!q || i.id.toLowerCase().includes(q) || i.source.toLowerCase().includes(q) || (i.translation || "").toLowerCase().includes(q)));
+}
+
+function renderCounts() {
+  const loc = $("locale").value;
+  const scope = state.items.filter((i) => loc === "all" || i.locale === loc);
+  const c = (s) => scope.filter((i) => i.status === s).length;
+  const counts = $("counts");
+  counts.replaceChildren(...[
+    el("span", {}, el("b", {}, String(c("needs-review"))), " to review"),
+    el("span", {}, el("b", {}, String(c("reviewed"))), " reviewed"),
+    c("outdated") ? el("span", {}, el("b", {}, String(c("outdated"))), " outdated") : null,
+    c("missing") ? el("span", {}, el("b", {}, String(c("missing"))), " missing") : null,
+  ].filter(Boolean));
+}
+
+function renderNotice() {
+  const l = state.license, n = $("notice");
+  n.replaceChildren();
+  if (!l.licensed) {
+    n.append(el("div", { class: "notice" },
+      `Free tier: ${l.freeLeft} of ${l.freeLimit} approvals left in this repository. `,
+      "Teams can unlock unlimited review with a ",
+      el("a", { href: "https://glotci.github.io/glotci/#pricing", target: "_blank", rel: "noopener" }, "glotci Team license"),
+      ", then run ", el("code", {}, "glotci license <key>"), "."));
+  } else if (l.offline) {
+    n.append(el("div", { class: "notice" }, "Licensed (validated offline from the last successful check)."));
+  }
+  if (state.items.some((i) => i.status === "outdated" || i.status === "missing")) {
+    n.append(el("div", { class: "notice" }, "Some strings are missing or outdated. Run ", el("code", {}, "glotci run"), " to translate them, or write the translation here."));
+  }
+}
+
+function renderItem(i, idx) {
+  const ta = el("textarea", { "aria-label": `Translation of ${i.id} (${i.locale})`, lang: i.locale, rows: "2" });
+  ta.value = i.translation ?? "";
+  const msgs = el("div", { class: "msgs" });
+  const showMsgs = (errors = [], warnings = []) => {
+    msgs.replaceChildren(...errors.map((e) => el("div", { class: "e" }, "✕ " + e)), ...warnings.map((w) => el("div", { class: "w" }, "! " + w)));
+  };
+  showMsgs(i.errors, i.warnings);
+  const approve = el("button", { class: "primary", onclick: () => save(i, ta.value, true, showMsgs) }, i.status === "reviewed" ? "Approve again" : "Approve");
+  const saveOnly = el("button", { onclick: () => save(i, ta.value, false, showMsgs) }, "Save without approving");
+  ta.addEventListener("keydown", (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); save(i, ta.value, true, showMsgs, true); }
+  });
+  ta.addEventListener("focus", () => { focusIndex = idx; });
+  return el("section", { class: "item", "data-idx": String(idx) },
+    el("div", { class: "meta" },
+      el("span", { class: "key" }, i.id),
+      el("span", {}, `${state.sourceLocale} → ${i.locale}`),
+      el("span", { class: `badge s-${i.status}` }, i.status.replace("-", " ")),
+      el("span", {}, i.target)),
+    el("div", { class: "cols" },
+      el("div", {}, el("div", { class: "label" }, "Source"), el("div", { class: "source", lang: state.sourceLocale }, withPlaceholders(i.source))),
+      el("div", {}, el("div", { class: "label" }, "Translation"), ta, msgs)),
+    el("div", { class: "actions" }, approve, saveOnly, el("span", { class: "hint" }, "Ctrl+Enter approves and moves to the next")));
+}
+
+function render() {
+  renderCounts();
+  renderNotice();
+  const items = visibleItems();
+  const list = $("list");
+  if (!items.length) {
+    list.replaceChildren(el("div", { class: "empty" }, $("status").value === "todo" ? "Nothing to review. All translations in this view are approved." : "No strings match."));
+    return;
+  }
+  list.replaceChildren(...items.map(renderItem));
+}
+
+async function save(i, text, approve, showMsgs, next = false) {
+  const res = await api("/api/save", { file: i.file, locale: i.locale, id: i.id, text, approve });
+  if (!res.ok) {
+    showMsgs(res.errors || ["Not saved"], res.warnings || []);
+    toast("Not saved");
+    return false;
+  }
+  i.translation = text;
+  i.status = approve ? "reviewed" : "needs-review";
+  i.errors = [];
+  i.warnings = res.warnings || [];
+  if (res.license) state.license = res.license;
+  toast(approve ? "Approved" : "Saved");
+  const keepIdx = focusIndex;
+  render();
+  if (next) {
+    const areas = [...document.querySelectorAll("textarea")];
+    const target = areas[Math.min(keepIdx, areas.length - 1)];
+    if (target) target.focus();
+  }
+  return true;
+}
+
+async function approveShown() {
+  const items = visibleItems().filter((i) => i.translation && !i.errors.length && i.status !== "reviewed");
+  if (!items.length) return toast("Nothing to approve");
+  if (!confirm(`Approve ${items.length} string(s) as they are?`)) return;
+  let done = 0;
+  for (const i of items) {
+    const res = await api("/api/save", { file: i.file, locale: i.locale, id: i.id, text: i.translation, approve: true });
+    if (!res.ok) { toast(res.errors?.[0] || "Stopped"); break; }
+    i.status = "reviewed";
+    if (res.license) state.license = res.license;
+    done++;
+  }
+  render();
+  toast(`Approved ${done} string(s)`);
+}
+
+async function load() {
+  try {
+    state = await api("/api/state");
+  } catch (err) {
+    $("list").replaceChildren(el("div", { class: "empty" }, err.message));
+    return;
+  }
+  const sel = $("locale");
+  sel.replaceChildren(el("option", { value: "all" }, "All locales"), ...state.locales.map((l) => el("option", { value: l }, l)));
+  if (!state.items.some((i) => i.status === "needs-review")) $("status").value = "all";
+  render();
+}
+
+for (const id of ["locale", "status"]) $(id).addEventListener("change", render);
+$("q").addEventListener("input", render);
+$("approveAll").addEventListener("click", approveShown);
+load();
+</script>
+</body>
+</html>

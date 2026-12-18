@@ -74,18 +74,31 @@ export function loadLock(cwd) {
   return lock;
 }
 
+function sortTwoLevels(tree) {
+  const out = {};
+  for (const pattern of Object.keys(tree).sort()) {
+    out[pattern] = {};
+    for (const locale of Object.keys(tree[pattern]).sort()) {
+      const entries = tree[pattern][locale];
+      out[pattern][locale] = Object.fromEntries(Object.keys(entries).sort().map((k) => [k, entries[k]]));
+    }
+  }
+  return out;
+}
+
+// lock.reviewed: { "<pattern>": { "<locale>": { "<keyId>": reviewHash(source, translation) } } }
+// A translation counts as reviewed only while both its source and its text are unchanged.
+export function reviewHash(source, translation) {
+  return hashText(`${source}\u0000${translation}`);
+}
+
 export function saveLock(cwd, lock) {
   const sorted = { version: 1, files: {} };
   if (lock.context && Object.keys(lock.context).length) {
     sorted.context = Object.fromEntries(Object.keys(lock.context).sort().map((k) => [k, lock.context[k]]));
   }
-  for (const pattern of Object.keys(lock.files).sort()) {
-    sorted.files[pattern] = {};
-    for (const locale of Object.keys(lock.files[pattern]).sort()) {
-      const entries = lock.files[pattern][locale];
-      sorted.files[pattern][locale] = Object.fromEntries(Object.keys(entries).sort().map((k) => [k, entries[k]]));
-    }
-  }
+  sorted.files = sortTwoLevels(lock.files);
+  if (lock.reviewed && Object.keys(lock.reviewed).length) sorted.reviewed = sortTwoLevels(lock.reviewed);
   fs.writeFileSync(path.join(cwd, LOCK_FILE), JSON.stringify(sorted, null, 2) + "\n", "utf8");
 }
 

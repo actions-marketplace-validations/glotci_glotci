@@ -104,9 +104,24 @@ npx glotci run
 
 JSON buckets, `lockedKeys`, `ignoredKeys` and provider settings are carried over; anything that is not is listed. glotci is an independent project and is not affiliated with Lingo.dev.
 
-## Teams
+## Review translations
 
-The CLI and Action are MIT-licensed and free. For teams we are building a review UI for translators and PMs, a shared glossary and translation memory across repositories, and quality reports on every PR. [Join as an early team](https://glotci.github.io/glotci/#pricing) (refundable pre-order).
+```bash
+npx glotci review
+```
+
+Opens a local page (127.0.0.1 only, protected by a per-session token) where a translator, PM or developer reads each string next to its source, edits it and approves it. Edits go through the same checks as machine translations, so a broken placeholder is refused. Approvals are stored in `glotci.lock`:
+
+- an approval lapses when the source text or the translation changes;
+- `glotci check --require-review` (or `"review": { "required": true }` in `glotci.json`) fails CI until every translation is approved.
+
+The free tier covers 25 approvals per repository. A [glotci Team license](https://glotci.github.io/glotci/#pricing) ($29/month) unlocks unlimited approvals:
+
+```bash
+npx glotci license <your-key>      # or set GLOTCI_LICENSE_KEY
+```
+
+The key is validated against Polar, the payment provider, and keeps working offline for 7 days. The CLI is MIT-licensed, so the check is an honour system: if your team relies on `glotci review`, a license keeps the project going.
 
 ## License
 

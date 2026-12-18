@@ -51,6 +51,9 @@
   h2 { font-size: 28px; letter-spacing: -0.015em; margin: 0 0 10px; }
   .sub { color: var(--muted); margin: 0 0 30px; max-width: 42em; }
   .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .shot { margin: 28px 0 0; }
+  .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+  .shot figcaption { margin-top: 10px; font-size: 14px; color: var(--muted); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
   .card h3 { margin: 0 0 6px; font-size: 17px; }
   .card p { margin: 0; color: var(--muted); font-size: 15px; }
@@ -150,6 +153,10 @@ messages/ja.json: <span class="key">0 missing, 1 changed, 0 removed</span>
       <div class="card"><h3>Approval that expires</h3><p>Change the English text or the translation and the string needs review again. Nothing goes stale silently.</p></div>
       <div class="card"><h3>Runs on your machine</h3><p>No account and no upload. The page talks only to the glotci process in your repository.</p></div>
     </div>
+    <figure class="shot">
+      <img src="review.png" width="1100" height="540" loading="lazy" alt="glotci review: English source next to the Polish translation, placeholders highlighted. An edit that renamed {{email}} to {{mail}} is refused with two errors.">
+      <figcaption>An edit that renames <code>{{email}}</code> is refused before it reaches the file. In the <a href="https://github.com/glotci/demo/pull/2">demo pull request</a>, the check failed until the new strings were approved.</figcaption>
+    </figure>
   </div>
 </section>
 
@@ -195,7 +202,7 @@ npx glotci run</pre>
           <li>Anthropic, OpenAI, OpenRouter, Mistral, Ollama</li>
           <li>Placeholder, plural and glossary checks</li>
           <li>Incremental lock file</li>
-          <li>Paraglide, i18next, next-intl JSON</li>
+          <li>Paraglide, i18next, next-intl JSON; Rails and Symfony YAML</li>
           <li><code>glotci review</code>: 25 approvals per repository</li>
         </ul>
         <a class="btn ghost" href="https://github.com/glotci/glotci">Use it now</a>
@@ -214,7 +221,7 @@ npx glotci run</pre>
         <a class="btn primary" href="https://buy.polar.sh/polar_cl_CbbdYfRbINkvBsNKy6OwfKTbfzO5DCWhcUU671CjdE4">Buy Team</a>
       </div>
     </div>
-    <p class="fine">Planned next, not part of any plan yet: shared glossary across repositories, translation memory, YAML/PO/XLIFF and mobile formats. Tell us what you need in an <a href="https://github.com/glotci/glotci/issues">issue</a>.</p>
+    <p class="fine">Planned next, not part of any plan yet: shared glossary across repositories, translation memory, PO/XLIFF and mobile formats. Tell us what you need in an <a href="https://github.com/glotci/glotci/issues">issue</a>.</p>
   </div>
 </section>
 
@@ -222,7 +229,7 @@ npx glotci run</pre>
   <div class="wrap">
     <h2>Questions</h2>
     <details><summary>Where do my strings go?</summary><p>Only to the model provider you configure, with your key. glotci has no server. With Ollama, nothing leaves your machine.</p></details>
-    <details><summary>Which file formats are supported?</summary><p>JSON message files today: nested (i18next, next-intl, vue-i18n) and flat (Paraglide / inlang). YAML, PO, XLIFF and mobile formats are next; tell us which one you need.</p></details>
+    <details><summary>Which file formats are supported?</summary><p>JSON message files, nested (i18next, next-intl, vue-i18n) and flat (Paraglide / inlang), and YAML: Rails <code>config/locales</code> files with their locale root key, and flat Symfony files. PO, XLIFF and mobile formats are next; tell us which one you need.</p></details>
     <details><summary>How much does translation cost?</summary><p>You pay your provider per token. glotci sends only missing and changed strings, in batches, so the cost follows what you change, not the size of your project.</p></details>
     <details><summary>The CLI is open source. What stops me from removing the license check?</summary><p>Nothing. The check is an honour system: if your team relies on <code>glotci review</code>, a license is how you keep the project going.</p></details>
     <details><summary>Who is behind this?</summary><p>An independent developer. Questions: <a href="https://github.com/glotci/glotci/issues">open an issue on GitHub</a>.</p></details>

@@ -1,7 +1,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { loadConfig, loadLock, saveLock, hashText, matchesKey } from "./config.js";
-import { readJsonFile, writeJsonFile, detectIndent, collectStrings, getAt, buildTarget, resolvePattern } from "./formats.js";
+import { readMessages, writeMessages, collectStrings, getAt, buildTarget, resolvePattern, localeCode, isYaml, incompletePluralGroups } from "./formats.js";
 import { checkTranslation } from "./checks.js";
 import { translateItems, resolveInstructions } from "./translate.js";
 
@@ -13,13 +13,18 @@ export function planWork(cwd, cfg, lock, { refresh = [], locales = null } = {}) 
   const units = [];
   for (const file of cfg.files) {
     const sourcePath = path.join(cwd, resolvePattern(file.path, cfg.sourceLocale, file.localeDelimiter));
-    const source = readJsonFile(sourcePath);
-    if (!source) throw new Error(`Source file not found: ${path.relative(cwd, sourcePath)}`);
+    const src = readMessages(sourcePath, localeCode(cfg.sourceLocale, file.localeDelimiter));
+    if (!src) throw new Error(`Source file not found: ${path.relative(cwd, sourcePath)}`);
+    const source = src.data;
     const { strings } = collectStrings(source);
     for (const locale of cfg.targetLocales) {
       if (locales && !locales.includes(locale)) continue;
       const targetPath = path.join(cwd, resolvePattern(file.path, locale, file.localeDelimiter));
-      const target = readJsonFile(targetPath) ?? {};
+      const code = localeCode(locale, file.localeDelimiter);
+      const tgt = readMessages(targetPath, code);
+      const target = tgt?.data ?? {};
+      // How to write the target back: same wrapping as the source, existing indentation.
+      const output = { locale: code, rooted: src.rooted, indent: tgt?.indent ?? src.indent };
       const fileLock = lock.files[file.path]?.[locale] ?? {};
       const keep = new Map();
       const todo = [];
@@ -49,7 +54,7 @@ export function planWork(cwd, cfg, lock, { refresh = [], locales = null } = {}) 
       const { strings: targetStrings } = collectStrings(target);
       const sourceIds = new Set(strings.map((s) => s.id));
       const stale = targetStrings.filter((t) => !sourceIds.has(t.id)).map((t) => t.id);
-      units.push({ file, locale, source, target, targetPath, sourcePath, strings, keep, todo, reasons, stale });
+      units.push({ file, locale, source, target, targetPath, sourcePath, output, strings, keep, todo, reasons, stale });
     }
   }
   return units;
@@ -95,6 +100,12 @@ export async function runTranslate(cwd, { provider, dryRun = false, refresh = []
 
   for (const u of units) {
     const label = `${rel(cwd, u.targetPath)}`;
+    // YAML plural groups (one/other keys) carry only the forms the source language needs.
+    if (isYaml(u.targetPath)) {
+      for (const g of incompletePluralGroups(u.source, u.locale)) {
+        report.warnings.push({ file: label, id: g.id, warnings: [`${u.locale} also needs the plural form(s) ${g.missing.join(", ")}; add them to the source or by hand`] });
+      }
+    }
     const upToDate = u.todo.length === 0 && u.stale.length === 0 && fs.existsSync(u.targetPath);
     if (upToDate) {
       // Nothing to translate, but record adopted translations so later source edits are detected.
@@ -128,7 +139,7 @@ export async function runTranslate(cwd, { provider, dryRun = false, refresh = []
     // still records the old source hash, so the next run tries it again.
     for (const t of u.todo) if (!merged.has(t.id) && t.previous !== undefined) merged.set(t.id, t.previous);
 
-    writeJsonFile(u.targetPath, buildTarget(u.source, u.target, merged), detectIndent(u.targetPath));
+    writeMessages(u.targetPath, buildTarget(u.source, u.target, merged), u.output);
 
     const previousLock = lock.files[u.file.path]?.[u.locale] ?? {};
     const fileLock = ((lock.files[u.file.path] ??= {})[u.locale] = {});

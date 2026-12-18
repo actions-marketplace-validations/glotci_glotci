@@ -46,7 +46,7 @@ export function validateConfig(cfg) {
   else {
     for (const f of cfg.files) {
       if (typeof f?.path !== "string" || !f.path.includes("[locale]")) problems.push(`each file needs a "path" containing [locale], got ${JSON.stringify(f?.path)}`);
-      else if (!f.path.endsWith(".json")) problems.push(`only .json message files are supported for now: ${f.path}`);
+      else if (!/\.(json|ya?ml)$/i.test(f.path)) problems.push(`only .json, .yml and .yaml message files are supported for now: ${f.path}`);
       else if (f.path.includes("*")) problems.push(`glob patterns are not supported yet, list each file: ${f.path}`);
     }
   }

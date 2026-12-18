@@ -4,6 +4,10 @@
 const PATTERNS = [
   // i18next / Vue: {{name}}, {{ count }}
   { kind: "mustache", re: /\{\{\s*([^{}\s]+)\s*\}\}/g },
+  // Ruby / Rails: %{name}
+  { kind: "ruby", re: /%\{\s*[A-Za-z_]\w*\s*\}/g },
+  // Symfony: %name%
+  { kind: "percent", re: /%[A-Za-z_]\w*%/g },
   // printf: %s, %d, %1$s, %@
   { kind: "printf", re: /%(?:\d+\$)?[sdif@]/g },
   // HTML-like tags used by rich-text helpers: <b>, </b>, <link>, <0>
@@ -12,7 +16,7 @@ const PATTERNS = [
 
 /** ICU / Paraglide arguments: {name}, {count, plural, ...}, {gender, select, ...} */
 function icuArguments(text) {
-  const withoutMustache = text.replace(/\{\{[^{}]*\}\}/g, "");
+  const withoutMustache = text.replace(/\{\{[^{}]*\}\}/g, "").replace(/%\{[^{}]*\}/g, "");
   const args = [];
   const re = /\{\s*([A-Za-z_][\w.]*)\s*(?:,\s*(\w+))?\s*[,}]/g;
   let m;
@@ -43,7 +47,7 @@ function diffMultiset(a, b) {
 }
 
 function pretty(p) {
-  return p.replace(/^(mustache|printf|tag|icu):/, "");
+  return p.replace(/^(mustache|ruby|percent|printf|tag|icu):/, "");
 }
 
 /** Glossary entries: "Term": "*" keeps the term untranslated; "term": { "de": "Begriff" } enforces a translation. */

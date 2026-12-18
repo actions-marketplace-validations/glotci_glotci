@@ -90,16 +90,18 @@ export async function main(argv) {
     if (existing?.kind === "inlang") result = fromInlangSettings(JSON.parse(fs.readFileSync(existing.file, "utf8")));
     else if (existing?.kind === "lingo") result = fromLingoConfig(JSON.parse(fs.readFileSync(existing.file, "utf8")));
     else {
+      // Rails keeps messages in config/locales/en.yml.
+      const rails = ["yml", "yaml"].find((ext) => fs.existsSync(path.join(cwd, "config", "locales", `en.${ext}`)));
       result = {
         config: {
           sourceLocale: "en",
           targetLocales: ["de", "fr"],
-          files: [{ path: "locales/[locale].json" }],
+          files: [{ path: rails ? `config/locales/[locale].${rails}` : "locales/[locale].json" }],
           provider: { id: "anthropic" },
           instructions: "",
           glossary: {},
         },
-        notes: ["no existing i18n setup found; edit the file paths and locales in glotci.json"],
+        notes: [rails ? `found config/locales/en.${rails}; edit the target locales in glotci.json` : "no existing i18n setup found; edit the file paths and locales in glotci.json"],
       };
     }
     const file = writeConfig(cwd, result.config, args.force);

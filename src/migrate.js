@@ -29,8 +29,9 @@ export function fromLingoConfig(lingo) {
 
   const files = [];
   for (const b of buckets) {
-    if (b.type !== "json") {
-      notes.push(`skipped "${b.type}" bucket: only JSON message files are supported so far`);
+    // "yaml-root-key" is Rails style (en: at the top); glotci detects the root key itself.
+    if (!["json", "yaml", "yaml-root-key"].includes(b.type)) {
+      notes.push(`skipped "${b.type}" bucket: only JSON and YAML message files are supported so far`);
       continue;
     }
     for (const item of b.include ?? []) {
@@ -55,7 +56,7 @@ export function fromLingoConfig(lingo) {
     if (b.exclude?.length) notes.push(`"exclude" patterns were not carried over: ${b.exclude.map((e) => (typeof e === "string" ? e : e.path)).join(", ")}`);
     if (b.lockedPatterns?.length) notes.push(`"lockedPatterns" were not carried over`);
   }
-  if (!files.length) throw new Error(`No JSON files with a [locale] placeholder found in i18n.json.\n  ${notes.join("\n  ")}`);
+  if (!files.length) throw new Error(`No JSON or YAML files with a [locale] placeholder found in i18n.json.\n  ${notes.join("\n  ")}`);
 
   let provider = { id: "anthropic" };
   let instructions;

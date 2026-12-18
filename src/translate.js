@@ -29,7 +29,7 @@ function systemPrompt({ sourceLocale, targetLocale, instructions }) {
   return [
     `You translate user-interface strings of a software product from locale "${sourceLocale}" to locale "${targetLocale}".`,
     "Each string is shown to end users in the product, so write natural, idiomatic text a native speaker would expect in an app, and keep it about as short as the source.",
-    "Keep every placeholder exactly as written, character for character: {name}, {{name}}, %s, %1$s, and tags such as <b> or <0>.",
+    "Keep every placeholder exactly as written, character for character: {name}, {{name}}, %{name}, %name%, %s, %1$s, and tags such as <b> or <0>.",
     "In ICU messages such as {count, plural, one {...} other {...}}, keep the argument name and the keyword plural or select unchanged, translate only the text inside the cases, and use the plural categories the target language needs; always include other.",
     "When a glossary term is listed for a string, use exactly the given rendering.",
     'Reply with JSON only: {"translations":[{"key":"<key>","text":"<translation>"}]}, one entry for every key you were given, with the keys unchanged.',

@@ -13,7 +13,7 @@ npx glotci check       # CI gate: fails on missing, stale or broken translations
 
 Every translation must pass before it is written. A failed string is retried once, with the problems sent back to the model.
 
-- Placeholders survive exactly: `{name}`, `{{count}}`, `%s`, `%1$s`, `<b>…</b>`, `<0>…</0>`
+- Placeholders survive exactly: `{name}`, `{{count}}`, `%{name}`, `%name%`, `%s`, `%1$s`, `<b>…</b>`, `<0>…</0>`
 - ICU plurals keep their argument and include the `other` case
 - Glossary terms: keep `"Acme": "*"` untranslated, or force `"budget": { "de": "Budget" }`
 - Length warning when a translation is much longer than the source (UI overflow)
@@ -91,7 +91,11 @@ Use `mode: check` in pull-request workflows to block merges with missing or brok
 }
 ```
 
-Works with nested JSON (i18next, next-intl, vue-i18n) and flat JSON (Paraglide / inlang message format). Paraglide variant messages are left untouched. YAML, PO, XLIFF and mobile formats are not supported yet: open an issue with your format.
+Works with nested JSON (i18next, next-intl, vue-i18n) and flat JSON (Paraglide / inlang message format). Paraglide variant messages are left untouched.
+
+YAML works too (`.yml`, `.yaml`): Rails `config/locales/[locale].yml` files keep their `en:` / `de:` root key, and flat Symfony `messages.[locale].yaml` files stay flat. Rails plural groups (`one:` / `other:`) are translated form by form; when a target language needs forms the source does not have (Polish and Russian need `few` and `many`), glotci prints a warning so you can add them. Comments in generated target files are not kept.
+
+PO, XLIFF and mobile formats are not supported yet: open an issue with your format.
 
 ## Moving from the `lingo.dev` v0 CLI
 
@@ -112,8 +116,12 @@ npx glotci review
 
 Opens a local page (127.0.0.1 only, protected by a per-session token) where a translator, PM or developer reads each string next to its source, edits it and approves it. Edits go through the same checks as machine translations, so a broken placeholder is refused. Approvals are stored in `glotci.lock`:
 
+![glotci review: source and translation side by side; an edit that renames {{email}} is refused](https://raw.githubusercontent.com/glotci/glotci/main/docs/review.png)
+
 - an approval lapses when the source text or the translation changes;
 - `glotci check --require-review` (or `"review": { "required": true }` in `glotci.json`) fails CI until every translation is approved.
+
+In the [demo repository](https://github.com/glotci/demo), review is required: [pull request #2](https://github.com/glotci/demo/pull/2) failed its `glotci` check until its three new translations were approved, then passed.
 
 The free tier covers 25 approvals per repository. A [glotci Team license](https://glotci.github.io/glotci/#pricing) ($29/month) unlocks unlimited approvals:
 

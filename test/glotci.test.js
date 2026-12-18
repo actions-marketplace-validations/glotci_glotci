@@ -317,3 +317,67 @@ test("license: Polar responses map to licensed / not licensed, with an offline g
   assert.equal((await getLicense({ env: {}, fetchImpl: down, now: 1_000 + 8 * 86_400_000 })).licensed, false);
   delete process.env.XDG_CONFIG_HOME;
 });
+
+test("YAML: Rails files keep their locale root, Ruby placeholders are checked, plural gaps are reported", async () => {
+  const en = [
+    "# English",
+    "en:",
+    "  greeting: \"Hello, %{name}!\"",
+    "  billing:",
+    "    invoices:",
+    "      one: \"%{count} invoice\"",
+    "      other: \"%{count} invoices\"",
+    "    note: |",
+    "      Line one",
+    "      line two",
+    "",
+  ].join("\n");
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en", targetLocales: ["de", "pt-BR", "pl"], files: [{ path: "config/locales/[locale].yml" }] },
+    "config/locales/en.yml": en,
+    // An existing German file whose translation is adopted as is.
+    "config/locales/de.yml": "de:\n  greeting: \"Hallo, %{name}!\"\n",
+  });
+  const provider = fakeProvider();
+  const report = await runTranslate(dir, { provider, log: () => {} });
+  const YAML = (await import("yaml")).default;
+  const de = YAML.parse(fs.readFileSync(path.join(dir, "config/locales/de.yml"), "utf8"));
+  assert.deepEqual(Object.keys(de), ["de"]);
+  assert.equal(de.de.greeting, "Hallo, %{name}!");
+  assert.equal(de.de.billing.invoices.other, "[de] %{count} invoices");
+  assert.equal(de.de.billing.note, "[de] Line one\nline two\n");
+  const pt = YAML.parse(fs.readFileSync(path.join(dir, "config/locales/pt-BR.yml"), "utf8"));
+  assert.deepEqual(Object.keys(pt), ["pt-BR"]);
+  // Polish needs few and many forms that the English group does not have.
+  const gap = report.warnings.find((w) => w.file === "config/locales/pl.yml" && w.id === "billing.invoices");
+  assert.match(gap.warnings[0], /few, many/);
+  assert.ok(!report.warnings.some((w) => w.file === "config/locales/de.yml"));
+  assert.deepEqual(runCheck(dir), []);
+
+  // A lost Ruby placeholder is refused.
+  const broken = fakeProvider((t) => t.replace("%{name}", "%{nom}"));
+  fs.writeFileSync(path.join(dir, "config/locales/en.yml"), en.replace("Hello, %{name}!", "Hi, %{name}!"));
+  const r2 = await runTranslate(dir, { provider: broken, log: () => {} });
+  assert.ok(r2.failed.some((f) => f.id === "greeting" && f.errors.some((e) => e.includes("%{name}"))));
+});
+
+test("YAML: flat files without a locale root (Symfony) stay flat", async () => {
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en", targetLocales: ["fr"], files: [{ path: "translations/messages.[locale].yaml" }] },
+    "translations/messages.en.yaml": "welcome: 'Welcome, %name%'\nnav.home: Home\n",
+  });
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  const text = fs.readFileSync(path.join(dir, "translations/messages.fr.yaml"), "utf8");
+  const YAML = (await import("yaml")).default;
+  assert.deepEqual(YAML.parse(text), { welcome: "[fr] Welcome, %name%", "nav.home": "[fr] Home" });
+  assert.deepEqual(runCheck(dir), []);
+});
+
+test("migrate-from-lingo carries over yaml and yaml-root-key buckets", () => {
+  const { config, notes } = fromLingoConfig({
+    locale: { source: "en", targets: ["de"] },
+    buckets: { "yaml-root-key": { include: ["config/locales/[locale].yml"] }, markdown: { include: ["docs/[locale]/*.md"] } },
+  });
+  assert.deepEqual(config.files.map((f) => f.path), ["config/locales/[locale].yml"]);
+  assert.ok(notes.some((n) => n.includes('"markdown"')));
+});

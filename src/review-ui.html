@@ -120,7 +120,7 @@ function withPlaceholders(text) {
   const frag = document.createDocumentFragment();
   // {{mustache}}, {simple} arguments, the head of ICU plural/select ("{count, plural,"), # in plurals,
   // printf (%s, %1$d) and tags (<b>, </0>).
-  const re = /(\{\{\s*[\w.]+\s*\}\}|\{\s*[A-Za-z_][\w.]*\s*\}|\{\s*[A-Za-z_][\w.]*\s*,\s*\w+\s*,|#|%(?:\d+\$)?[sdif@]|<\/?[A-Za-z0-9]+[^<>]*>)/g;
+  const re = /(\{\{\s*[\w.]+\s*\}\}|%\{\s*\w+\s*\}|%[A-Za-z_]\w*%|\{\s*[A-Za-z_][\w.]*\s*\}|\{\s*[A-Za-z_][\w.]*\s*,\s*\w+\s*,|#|%(?:\d+\$)?[sdif@]|<\/?[A-Za-z0-9]+[^<>]*>)/g;
   let last = 0, m;
   while ((m = re.exec(text))) {
     if (m.index > last) frag.append(text.slice(last, m.index));

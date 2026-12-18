@@ -76,6 +76,9 @@ export function loadLock(cwd) {
 
 export function saveLock(cwd, lock) {
   const sorted = { version: 1, files: {} };
+  if (lock.context && Object.keys(lock.context).length) {
+    sorted.context = Object.fromEntries(Object.keys(lock.context).sort().map((k) => [k, lock.context[k]]));
+  }
   for (const pattern of Object.keys(lock.files).sort()) {
     sorted.files[pattern] = {};
     for (const locale of Object.keys(lock.files[pattern]).sort()) {

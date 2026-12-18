@@ -17,7 +17,7 @@ const SCHEMA = {
   additionalProperties: false,
 };
 
-function resolveInstructions(instructions, locale) {
+export function resolveInstructions(instructions, locale) {
   if (!instructions) return "";
   if (typeof instructions === "string") return instructions;
   // Per-locale form: { "*": "applies to all", "ja": "only for Japanese" }

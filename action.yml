@@ -20,6 +20,9 @@ inputs:
   api-key:
     description: Key for any OpenAI-compatible endpoint (provider "openai-compatible"), exposed as GLOTCI_API_KEY
     required: false
+  args:
+    description: 'Extra arguments for "glotci run", for example "--all --locale ja"'
+    default: ""
   branch:
     description: Branch used for the translation pull request
     default: glotci/translations
@@ -52,12 +55,14 @@ runs:
         ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
         OPENAI_API_KEY: ${{ inputs.openai-api-key }}
         GLOTCI_API_KEY: ${{ inputs.api-key }}
-      run: node "$GITHUB_ACTION_PATH/bin/glotci.js" run
+        GLOTCI_ARGS: ${{ inputs.args }}
+      run: node "$GITHUB_ACTION_PATH/bin/glotci.js" run $GLOTCI_ARGS
 
     - name: Commit translations
       if: inputs.mode == 'commit'
       shell: bash
       env:
+        GH_TOKEN: ${{ inputs.token }}
         WORKDIR: ${{ inputs.working-directory }}
       run: |
         git config user.name "glotci[bot]"
@@ -66,6 +71,18 @@ runs:
         if git diff --cached --quiet; then echo "No translation changes."; exit 0; fi
         git commit -m "chore(i18n): update translations"
         git push
+        # Commits pushed with the default GITHUB_TOKEN do not trigger other workflows, so a
+        # "glotci check" job would not run on this commit. Report the result as a commit status
+        # instead (needs "statuses: write"); branch protection can require the "glotci" context.
+        sha=$(git rev-parse HEAD)
+        if node "$GITHUB_ACTION_PATH/bin/glotci.js" check --cwd "$WORKDIR" >/dev/null 2>&1; then
+          state=success; desc="All translations present and checked"
+        else
+          state=failure; desc="Some translations are missing or fail checks"
+        fi
+        gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state="$state" -f context=glotci \
+          -f description="$desc" >/dev/null \
+          || echo "::notice::Could not set the glotci commit status. Add 'statuses: write' to the workflow permissions."
 
     - name: Open or update pull request
       if: inputs.mode == 'pr'
@@ -83,6 +100,18 @@ runs:
         git checkout -B "$BRANCH"
         git commit -m "chore(i18n): update translations"
         git push --force origin "$BRANCH"
+        # Commits pushed with the default GITHUB_TOKEN do not trigger other workflows, so a
+        # "glotci check" job would not run on this commit. Report the result as a commit status
+        # instead (needs "statuses: write"); branch protection can require the "glotci" context.
+        sha=$(git rev-parse HEAD)
+        if node "$GITHUB_ACTION_PATH/bin/glotci.js" check --cwd "$WORKDIR" >/dev/null 2>&1; then
+          state=success; desc="All translations present and checked"
+        else
+          state=failure; desc="Some translations are missing or fail checks"
+        fi
+        gh api "repos/$GITHUB_REPOSITORY/statuses/$sha" -f state="$state" -f context=glotci \
+          -f description="$desc" >/dev/null \
+          || echo "::notice::Could not set the glotci commit status. Add 'statuses: write' to the workflow permissions."
         body="Translations for strings that were added or changed on \`$BASE\`. Every string passed glotci's placeholder, plural and glossary checks."
         if gh pr view "$BRANCH" --json state -q .state 2>/dev/null | grep -q OPEN; then
           echo "Updated the open pull request."

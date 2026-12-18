@@ -198,3 +198,33 @@ test("per-locale instructions reach only their locale", async () => {
     instructions: { "*": "ALL", ja: "JAPANESE", de: "GERMAN" } });
   assert.ok(seen[0].includes("ALL") && seen[0].includes("JAPANESE") && !seen[0].includes("GERMAN"));
 });
+
+test("--all re-translates existing strings; changed instructions are detected until refreshed", async () => {
+  const { staleContexts } = await import("../src/run.js");
+  const { loadConfig, loadLock } = await import("../src/config.js");
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en", targetLocales: ["de", "ja"], files: [{ path: "[locale].json" }], instructions: { ja: "casual" } },
+    "en.json": { a: "Hi", b: "Bye" },
+  });
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  assert.deepEqual(staleContexts(loadConfig(dir), loadLock(dir)), []);
+
+  const cfg = read(dir, "glotci.json");
+  cfg.instructions.ja = "polite";
+  fs.writeFileSync(path.join(dir, "glotci.json"), JSON.stringify(cfg));
+  assert.deepEqual(staleContexts(loadConfig(dir), loadLock(dir)), ["ja"]);
+
+  const plain = fakeProvider();
+  const r = await runTranslate(dir, { provider: plain, log: () => {} });
+  assert.equal(plain.calls.length, 0, "a normal run does not re-translate");
+  assert.deepEqual(r.staleContexts, ["ja"]);
+
+  const forced = fakeProvider((t, l) => `(${l}) ${t}`);
+  const r2 = await runTranslate(dir, { provider: forced, all: true, locales: ["ja"], log: () => {} });
+  assert.deepEqual(forced.calls.map((c) => [c.locale, c.keys]), [["ja", ["a", "b"]]]);
+  assert.deepEqual(read(dir, "ja.json"), { a: "(ja) Hi", b: "(ja) Bye" });
+  assert.deepEqual(read(dir, "de.json"), { a: "[de] Hi", b: "[de] Bye" });
+  assert.deepEqual(r2.staleContexts, []);
+  assert.deepEqual(runCheck(dir), []);
+  await assert.rejects(runTranslate(dir, { provider: forced, locales: ["fr"], log: () => {} }), /Not a target locale/);
+});

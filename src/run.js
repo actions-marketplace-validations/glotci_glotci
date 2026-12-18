@@ -3,13 +3,13 @@ import fs from "node:fs";
 import { loadConfig, loadLock, saveLock, hashText, matchesKey } from "./config.js";
 import { readJsonFile, writeJsonFile, detectIndent, collectStrings, getAt, buildTarget, resolvePattern } from "./formats.js";
 import { checkTranslation } from "./checks.js";
-import { translateItems } from "./translate.js";
+import { translateItems, resolveInstructions } from "./translate.js";
 
 /**
  * Compares the source file with each target file and the lock.
  * For every (file, target locale) it returns which keys must be translated and why.
  */
-export function planWork(cwd, cfg, lock) {
+export function planWork(cwd, cfg, lock, { all = false, locales = null } = {}) {
   const units = [];
   for (const file of cfg.files) {
     const sourcePath = path.join(cwd, resolvePattern(file.path, cfg.sourceLocale, file.localeDelimiter));
@@ -17,12 +17,13 @@ export function planWork(cwd, cfg, lock) {
     if (!source) throw new Error(`Source file not found: ${path.relative(cwd, sourcePath)}`);
     const { strings } = collectStrings(source);
     for (const locale of cfg.targetLocales) {
+      if (locales && !locales.includes(locale)) continue;
       const targetPath = path.join(cwd, resolvePattern(file.path, locale, file.localeDelimiter));
       const target = readJsonFile(targetPath) ?? {};
       const fileLock = lock.files[file.path]?.[locale] ?? {};
       const keep = new Map();
       const todo = [];
-      const reasons = { missing: 0, changed: 0 };
+      const reasons = { missing: 0, changed: 0, forced: 0 };
       for (const s of strings) {
         const existing = getAt(target, s.segments);
         const hash = hashText(s.value);
@@ -33,6 +34,9 @@ export function planWork(cwd, cfg, lock) {
         } else if (typeof existing !== "string") {
           todo.push({ id: s.id, source: s.value, hash });
           reasons.missing++;
+        } else if (all) {
+          todo.push({ id: s.id, source: s.value, hash, previous: existing });
+          reasons.forced++;
         } else if (fileLock[s.id] === undefined || fileLock[s.id] === hash) {
           // No lock entry yet: adopt the existing translation as up to date.
           keep.set(s.id, existing);
@@ -54,10 +58,32 @@ function rel(cwd, p) {
   return path.relative(cwd, p).split(path.sep).join("/");
 }
 
-export async function runTranslate(cwd, { provider, dryRun = false, log = console.log } = {}) {
+/**
+ * Fingerprint of what shapes a locale's translations besides the source text:
+ * the instructions and glossary entries that apply to it. When it changes, existing
+ * translations may no longer match, so we tell the user how to refresh them.
+ */
+export function contextHash(cfg, locale) {
+  const glossary = Object.entries(cfg.glossary ?? {})
+    .map(([term, rule]) => [term, rule === "*" ? "*" : (rule?.[locale] ?? null)])
+    .filter(([, v]) => v !== null)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return hashText(JSON.stringify({ instructions: resolveInstructions(cfg.instructions, locale), glossary }));
+}
+
+export function staleContexts(cfg, lock, locales = cfg.targetLocales) {
+  return locales.filter((l) => lock.context?.[l] !== undefined && lock.context[l] !== contextHash(cfg, l));
+}
+
+export async function runTranslate(cwd, { provider, dryRun = false, all = false, locales = null, log = console.log } = {}) {
   const cfg = loadConfig(cwd);
   const lock = loadLock(cwd);
-  const units = planWork(cwd, cfg, lock);
+  if (locales) {
+    const unknown = locales.filter((l) => !cfg.targetLocales.includes(l));
+    if (unknown.length) throw new Error(`Not a target locale in glotci.json: ${unknown.join(", ")}`);
+  }
+  const units = planWork(cwd, cfg, lock, { all, locales });
+  const selected = locales ?? cfg.targetLocales;
   const report = { translated: 0, failed: [], warnings: [], files: [] };
 
   for (const u of units) {
@@ -71,7 +97,7 @@ export async function runTranslate(cwd, { provider, dryRun = false, log = consol
       }
       continue;
     }
-    log(`${label}: ${u.reasons.missing} missing, ${u.reasons.changed} changed, ${u.stale.length} removed`);
+    log(`${label}: ${u.reasons.missing} missing, ${u.reasons.changed} changed, ${u.stale.length} removed${u.reasons.forced ? `, ${u.reasons.forced} re-translated` : ""}`);
     if (dryRun) {
       for (const t of u.todo) log(`  ~ ${t.id}`);
       continue;
@@ -109,11 +135,22 @@ export async function runTranslate(cwd, { provider, dryRun = false, log = consol
       fileLock[s.id] = hashText(s.value);
     }
     report.translated += result.translated.size;
-    for (const f of result.failed) report.failed.push({ file: label, ...f });
+    for (const f of result.failed) report.failed.push({ file: label, locale: u.locale, ...f });
     for (const w of result.warnings) report.warnings.push({ file: label, ...w });
     report.files.push({ file: label, translated: result.translated.size, failed: result.failed.length, removed: u.stale.length });
   }
-  if (!dryRun) saveLock(cwd, lock);
+  // Record the context each locale was translated with. Without --all, a locale whose
+  // instructions or glossary changed keeps its old fingerprint until it is fully refreshed.
+  report.staleContexts = staleContexts(cfg, lock, selected);
+  if (!dryRun) {
+    lock.context ??= {};
+    for (const locale of selected) {
+      const failedHere = report.failed.some((f) => f.locale === locale);
+      if (lock.context[locale] === undefined || (all && !failedHere)) lock.context[locale] = contextHash(cfg, locale);
+    }
+    report.staleContexts = staleContexts(cfg, lock, selected);
+    saveLock(cwd, lock);
+  }
   return report;
 }
 

@@ -22,6 +22,12 @@ Every translation must pass before it is written. A failed string is retried onc
 
 `glotci.lock` records the source text each translation was made from. Edit an English string and only that key is re-translated in every language; delete it and it disappears from the target files. Existing translations are adopted as-is on the first run, so switching costs nothing.
 
+Changed your `instructions` or `glossary`? Existing strings keep their old wording, and `run` and `check` tell you which locales are affected. Refresh them with:
+
+```bash
+npx glotci run --all --locale ja
+```
+
 ## GitHub Action
 
 ```yaml
@@ -33,6 +39,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  statuses: write
 jobs:
   translate:
     runs-on: ubuntu-latest
@@ -44,6 +51,10 @@ jobs:
 ```
 
 The repository needs **Settings → Actions → General → Workflow permissions: "Read and write" and "Allow GitHub Actions to create and approve pull requests"** for `mode: pr`.
+
+**Checks on the translation PR.** GitHub does not start other workflows for commits pushed with the default `GITHUB_TOKEN`, so a separate `glotci check` job won't run on the translation PR. The Action runs the check itself and reports it as a `glotci` commit status (needs `statuses: write`); you can require that status in branch protection. To have your other workflows run on the PR too, pass a GitHub App or fine-grained personal access token as `token`.
+
+Pass `args: "--all --locale ja"` to refresh a locale after changing its instructions.
 
 Use `mode: check` in pull-request workflows to block merges with missing or broken translations, and `mode: commit` to commit straight to the branch.
 

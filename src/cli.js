@@ -12,13 +12,15 @@ Usage:
   glotci init                  create glotci.json (reads project.inlang/settings.json or i18n.json if present)
   glotci migrate-from-lingo    convert a Lingo.dev CLI v0 i18n.json into glotci.json
   glotci run [--dry-run]       translate missing and changed strings, then check them
-  glotci run --all             re-translate every string (after changing instructions or glossary)
+  glotci run --refresh <ja,de> re-translate existing strings in these locales (after changing instructions
+                               or glossary); missing and changed strings are still translated everywhere
+  glotci run --all             same as --refresh for every target locale
   glotci check                 fail if any string is missing, out of date or breaks a check (no LLM calls)
 
 Options:
   --cwd <dir>                  project directory (default: current directory)
   --force                      overwrite an existing glotci.json (init, migrate-from-lingo)
-  --locale <de,pl>             limit run to these target locales
+  --locale <de,pl>             limit the whole run to these locales (local use; CI should cover all locales)
 
 Keys are read from the environment: ANTHROPIC_API_KEY (or \`ant auth login\`), OPENAI_API_KEY,
 OPENROUTER_API_KEY, MISTRAL_API_KEY, or GLOTCI_API_KEY for any OpenAI-compatible endpoint.`;
@@ -30,7 +32,8 @@ function parseArgs(argv) {
     if (a === "--cwd") args.cwd = argv[++i];
     else if (a === "--dry-run") args.dryRun = true;
     else if (a === "--force") args.force = true;
-    else if (a === "--all") args.all = true;
+    else if (a === "--all") args.refresh = true;
+    else if (a === "--refresh") args.refresh = (argv[++i] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     else if (a === "--locale") args.locales = (argv[++i] ?? "").split(",").map((x) => x.trim()).filter(Boolean);
     else if (a === "-h" || a === "--help") args.help = true;
     else args._.push(a);
@@ -53,7 +56,7 @@ function stepSummary(markdown) {
 
 function printStaleContexts(locales) {
   if (!locales?.length) return;
-  const msg = `Instructions or glossary changed for ${locales.join(", ")} since those translations were made. Existing strings keep the old wording; run "glotci run --all --locale ${locales.join(",")}" to refresh them.`;
+  const msg = `Instructions or glossary changed for ${locales.join(", ")} since those translations were made. Existing strings keep the old wording; run "glotci run --refresh ${locales.join(",")}" to refresh them.`;
   console.log(`  note: ${msg}`);
   stepSummary(`> **Note:** ${msg}\n`);
 }
@@ -105,7 +108,7 @@ export async function main(argv) {
   if (cmd === "run") {
     const cfg = loadConfig(cwd);
     const provider = args.dryRun ? null : await createProvider(cfg.provider);
-    const report = await runTranslate(cwd, { provider, dryRun: args.dryRun, all: args.all, locales: args.locales });
+    const report = await runTranslate(cwd, { provider, dryRun: args.dryRun, refresh: args.refresh ?? [], locales: args.locales });
     printStaleContexts(report.staleContexts);
     if (args.dryRun) return 0;
     console.log(`Translated ${report.translated} string(s) with ${provider.name}.`);

@@ -220,11 +220,13 @@ test("--all re-translates existing strings; changed instructions are detected un
   assert.deepEqual(r.staleContexts, ["ja"]);
 
   const forced = fakeProvider((t, l) => `(${l}) ${t}`);
-  const r2 = await runTranslate(dir, { provider: forced, all: true, locales: ["ja"], log: () => {} });
-  assert.deepEqual(forced.calls.map((c) => [c.locale, c.keys]), [["ja", ["a", "b"]]]);
-  assert.deepEqual(read(dir, "ja.json"), { a: "(ja) Hi", b: "(ja) Bye" });
-  assert.deepEqual(read(dir, "de.json"), { a: "[de] Hi", b: "[de] Bye" });
+  // Add a new source string too: --refresh ja must still translate it for de.
+  fs.writeFileSync(path.join(dir, "en.json"), JSON.stringify({ a: "Hi", b: "Bye", c: "New" }));
+  const r2 = await runTranslate(dir, { provider: forced, refresh: ["ja"], log: () => {} });
+  assert.deepEqual(forced.calls.map((c) => [c.locale, c.keys]), [["de", ["c"]], ["ja", ["a", "b", "c"]]]);
+  assert.deepEqual(read(dir, "ja.json"), { a: "(ja) Hi", b: "(ja) Bye", c: "(ja) New" });
+  assert.deepEqual(read(dir, "de.json"), { a: "[de] Hi", b: "[de] Bye", c: "(de) New" });
   assert.deepEqual(r2.staleContexts, []);
   assert.deepEqual(runCheck(dir), []);
-  await assert.rejects(runTranslate(dir, { provider: forced, locales: ["fr"], log: () => {} }), /Not a target locale/);
+  await assert.rejects(runTranslate(dir, { provider: forced, refresh: ["fr"], log: () => {} }), /Not a target locale/);
 });

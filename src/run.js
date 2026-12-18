@@ -9,7 +9,7 @@ import { translateItems, resolveInstructions } from "./translate.js";
  * Compares the source file with each target file and the lock.
  * For every (file, target locale) it returns which keys must be translated and why.
  */
-export function planWork(cwd, cfg, lock, { all = false, locales = null } = {}) {
+export function planWork(cwd, cfg, lock, { refresh = [], locales = null } = {}) {
   const units = [];
   for (const file of cfg.files) {
     const sourcePath = path.join(cwd, resolvePattern(file.path, cfg.sourceLocale, file.localeDelimiter));
@@ -24,6 +24,7 @@ export function planWork(cwd, cfg, lock, { all = false, locales = null } = {}) {
       const keep = new Map();
       const todo = [];
       const reasons = { missing: 0, changed: 0, forced: 0 };
+      const force = refresh.includes(locale);
       for (const s of strings) {
         const existing = getAt(target, s.segments);
         const hash = hashText(s.value);
@@ -34,7 +35,7 @@ export function planWork(cwd, cfg, lock, { all = false, locales = null } = {}) {
         } else if (typeof existing !== "string") {
           todo.push({ id: s.id, source: s.value, hash });
           reasons.missing++;
-        } else if (all) {
+        } else if (force) {
           todo.push({ id: s.id, source: s.value, hash, previous: existing });
           reasons.forced++;
         } else if (fileLock[s.id] === undefined || fileLock[s.id] === hash) {
@@ -75,14 +76,20 @@ export function staleContexts(cfg, lock, locales = cfg.targetLocales) {
   return locales.filter((l) => lock.context?.[l] !== undefined && lock.context[l] !== contextHash(cfg, l));
 }
 
-export async function runTranslate(cwd, { provider, dryRun = false, all = false, locales = null, log = console.log } = {}) {
+/**
+ * refresh: locales whose existing translations are re-translated (true = all locales).
+ * Missing and changed strings are always translated in every selected locale.
+ * locales: limit the whole run to these locales (local use; in CI keep all locales).
+ */
+export async function runTranslate(cwd, { provider, dryRun = false, refresh = [], locales = null, log = console.log } = {}) {
   const cfg = loadConfig(cwd);
   const lock = loadLock(cwd);
-  if (locales) {
-    const unknown = locales.filter((l) => !cfg.targetLocales.includes(l));
+  if (refresh === true) refresh = cfg.targetLocales;
+  for (const list of [locales ?? [], refresh]) {
+    const unknown = list.filter((l) => !cfg.targetLocales.includes(l));
     if (unknown.length) throw new Error(`Not a target locale in glotci.json: ${unknown.join(", ")}`);
   }
-  const units = planWork(cwd, cfg, lock, { all, locales });
+  const units = planWork(cwd, cfg, lock, { refresh, locales });
   const selected = locales ?? cfg.targetLocales;
   const report = { translated: 0, failed: [], warnings: [], files: [] };
 
@@ -146,7 +153,7 @@ export async function runTranslate(cwd, { provider, dryRun = false, all = false,
     lock.context ??= {};
     for (const locale of selected) {
       const failedHere = report.failed.some((f) => f.locale === locale);
-      if (lock.context[locale] === undefined || (all && !failedHere)) lock.context[locale] = contextHash(cfg, locale);
+      if (lock.context[locale] === undefined || (refresh.includes(locale) && !failedHere)) lock.context[locale] = contextHash(cfg, locale);
     }
     report.staleContexts = staleContexts(cfg, lock, selected);
     saveLock(cwd, lock);

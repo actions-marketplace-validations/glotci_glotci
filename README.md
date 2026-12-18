@@ -25,7 +25,7 @@ Every translation must pass before it is written. A failed string is retried onc
 Changed your `instructions` or `glossary`? Existing strings keep their old wording, and `run` and `check` tell you which locales are affected. Refresh them with:
 
 ```bash
-npx glotci run --all --locale ja
+npx glotci run --refresh ja
 ```
 
 ## GitHub Action
@@ -54,7 +54,7 @@ The repository needs **Settings → Actions → General → Workflow permissions
 
 **Checks on the translation PR.** GitHub does not start other workflows for commits pushed with the default `GITHUB_TOKEN`, so a separate `glotci check` job won't run on the translation PR. The Action runs the check itself and reports it as a `glotci` commit status (needs `statuses: write`); you can require that status in branch protection. To have your other workflows run on the PR too, pass a GitHub App or fine-grained personal access token as `token`.
 
-Pass `args: "--all --locale ja"` to refresh a locale after changing its instructions.
+Pass `args: "--refresh ja"` to refresh a locale after changing its instructions.
 
 Use `mode: check` in pull-request workflows to block merges with missing or broken translations, and `mode: commit` to commit straight to the branch.
 

@@ -1,6 +1,6 @@
 {
   "name": "glotci",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Open-source, bring-your-own-key localization for apps built with coding agents. Translates new and changed strings in CI and checks placeholders, plurals and glossary terms.",
   "type": "module",
   "bin": {

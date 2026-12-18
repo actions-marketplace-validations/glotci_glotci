@@ -21,7 +21,7 @@ inputs:
     description: Key for any OpenAI-compatible endpoint (provider "openai-compatible"), exposed as GLOTCI_API_KEY
     required: false
   args:
-    description: 'Extra arguments for "glotci run", for example "--all --locale ja"'
+    description: 'Extra arguments for "glotci run", for example "--refresh ja"'
     default: ""
   branch:
     description: Branch used for the translation pull request

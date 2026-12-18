@@ -6,7 +6,7 @@ import path from "node:path";
 import { checkTranslation, placeholders } from "../src/checks.js";
 import { collectStrings, buildTarget } from "../src/formats.js";
 import { runTranslate, runCheck } from "../src/run.js";
-import { fromLingoConfig, fromInlangSettings } from "../src/migrate.js";
+import { fromLingoConfig, fromInlangSettings, detectLayout } from "../src/migrate.js";
 import { translateItems } from "../src/translate.js";
 
 function tmpProject(files) {
@@ -380,4 +380,24 @@ test("migrate-from-lingo carries over yaml and yaml-root-key buckets", () => {
   });
   assert.deepEqual(config.files.map((f) => f.path), ["config/locales/[locale].yml"]);
   assert.ok(notes.some((n) => n.includes('"markdown"')));
+});
+
+test("init finds common message layouts and the locales already present", () => {
+  const nextIntl = tmpProject({ "messages/en.json": { a: "Hi" }, "messages/de.json": {}, "messages/pt-BR.json": {}, "messages/README.json": {} });
+  assert.deepEqual(detectLayout(nextIntl), { sourceLocale: "en", targetLocales: ["de", "pt-BR"], files: [{ path: "messages/[locale].json" }], found: "messages/en.json" });
+  const i18next = tmpProject({ "public/locales/en/common.json": {}, "public/locales/en/home.json": {}, "public/locales/fr/common.json": {} });
+  const l = detectLayout(i18next);
+  assert.deepEqual(l.files.map((f) => f.path), ["public/locales/[locale]/common.json", "public/locales/[locale]/home.json"]);
+  assert.deepEqual(l.targetLocales, ["fr"]);
+  const symfony = tmpProject({ "translations/messages.en.yaml": "a: b\n", "translations/messages.fr.yaml": "" });
+  assert.deepEqual(detectLayout(symfony).targetLocales, ["fr"]);
+  assert.equal(detectLayout(tmpProject({ "src/app.js": "" })), null);
+});
+
+test("a fatal provider error (no credentials) stops the run with one message", async () => {
+  const dir = tmpProject({ "glotci.json": { sourceLocale: "en", targetLocales: ["de", "fr"], files: [{ path: "m/[locale].json" }] }, "m/en.json": { a: "Hi", b: "Bye" } });
+  let calls = 0;
+  const provider = { name: "x", async complete() { calls++; const e = new Error("No credentials"); e.fatal = true; throw e; } };
+  await assert.rejects(runTranslate(dir, { provider, log: () => {} }), /No credentials/);
+  assert.equal(calls, 1);
 });

@@ -118,3 +118,65 @@ export function detectExisting(cwd) {
   if (fs.existsSync(lingo)) return { kind: "lingo", file: lingo };
   return null;
 }
+
+// Common places for message files, most specific first. [locale] marks the locale code.
+const LAYOUTS = [
+  "messages/[locale].json", // next-intl
+  "src/messages/[locale].json",
+  "locales/[locale].json",
+  "src/locales/[locale].json",
+  "src/i18n/locales/[locale].json",
+  "src/i18n/[locale].json",
+  "src/lang/[locale].json",
+  "lang/[locale].json", // Laravel JSON
+  "public/locales/[locale]/*.json", // i18next-http-backend, next-i18next
+  "locales/[locale]/*.json",
+  "src/locales/[locale]/*.json",
+  "config/locales/[locale].yml", // Rails
+  "config/locales/[locale].yaml",
+  "translations/messages.[locale].yaml", // Symfony
+  "translations/messages.[locale].yml",
+];
+
+const LOCALE_RE = /^[a-z]{2,3}(?:[-_][A-Za-z0-9]{2,8})*$/;
+
+function listDir(dir) {
+  try {
+    return fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Looks for message files in the usual places when there is no inlang or Lingo config.
+ * Returns { sourceLocale, targetLocales, files, found } or null. Target locales are the
+ * other locale codes next to the source file; nothing is guessed beyond that.
+ */
+export function detectLayout(cwd, sourceLocale = "en") {
+  for (const layout of LAYOUTS) {
+    const [prefix, rest] = layout.split("[locale]");
+    const base = path.join(cwd, prefix.includes("/") ? prefix.slice(0, prefix.lastIndexOf("/")) : ".");
+    const filePrefix = prefix.slice(prefix.lastIndexOf("/") + 1); // "messages." for Symfony, "" otherwise
+    let files;
+    if (rest.startsWith("/*")) {
+      // One folder per locale with several namespace files.
+      const ext = rest.slice(2);
+      const names = listDir(path.join(base, sourceLocale)).filter((e) => e.isFile() && e.name.endsWith(ext)).map((e) => e.name).sort();
+      if (!names.length) continue;
+      files = names.map((n) => ({ path: `${prefix}[locale]/${n}` }));
+    } else {
+      if (!fs.existsSync(path.join(base, `${filePrefix}${sourceLocale}${rest}`))) continue;
+      files = [{ path: layout }];
+    }
+    const others = new Set();
+    for (const e of listDir(base)) {
+      let code = null;
+      if (rest.startsWith("/*")) code = e.isDirectory() ? e.name : null;
+      else if (e.isFile() && e.name.startsWith(filePrefix) && e.name.endsWith(rest)) code = e.name.slice(filePrefix.length, e.name.length - rest.length);
+      if (code && code !== sourceLocale && LOCALE_RE.test(code)) others.add(code);
+    }
+    return { sourceLocale, targetLocales: [...others].sort(), files, found: files[0].path.replace("[locale]", sourceLocale) };
+  }
+  return null;
+}

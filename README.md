@@ -3,7 +3,7 @@
 **Localization that keeps up with your coding agent.** When Claude Code, Codex or Cursor adds UI strings, glotci translates only what is new or changed, with **your own LLM key**, checks every result, and opens a pull request. No account, no hosted engine, translations stay in your repo.
 
 ```bash
-npx glotci init        # reads project.inlang/settings.json or Lingo.dev's i18n.json if present
+npx glotci init        # finds your message files (next-intl, i18next, Rails, ...) or reads inlang / Lingo.dev configs
 export ANTHROPIC_API_KEY=...   # or use OpenAI, OpenRouter, Mistral, or a local Ollama model
 npx glotci run         # translate missing and changed strings
 npx glotci check       # CI gate: fails on missing, stale or broken translations (no LLM calls)

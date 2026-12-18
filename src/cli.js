@@ -7,12 +7,13 @@ import { unreviewedProblems } from "./review.js";
 import { startReviewServer, openBrowser } from "./review-server.js";
 import { getLicense, activateLicense, removeStoredLicense, FREE_REVIEWS } from "./license.js";
 import { createProvider } from "./providers.js";
-import { fromLingoConfig, fromInlangSettings, detectExisting } from "./migrate.js";
+import { fromLingoConfig, fromInlangSettings, detectExisting, detectLayout } from "./migrate.js";
 
 const HELP = `glotci - bring-your-own-key localization for apps built with coding agents
 
 Usage:
-  glotci init                  create glotci.json (reads project.inlang/settings.json or i18n.json if present)
+  glotci init                  create glotci.json: reads project.inlang/settings.json or i18n.json, or finds
+                               message files in the usual places (messages/, locales/, config/locales/, ...)
   glotci migrate-from-lingo    convert a Lingo.dev CLI v0 i18n.json into glotci.json
   glotci run [--dry-run]       translate missing and changed strings, then check them
   glotci run --refresh <ja,de> re-translate existing strings in these locales (after changing instructions
@@ -90,18 +91,24 @@ export async function main(argv) {
     if (existing?.kind === "inlang") result = fromInlangSettings(JSON.parse(fs.readFileSync(existing.file, "utf8")));
     else if (existing?.kind === "lingo") result = fromLingoConfig(JSON.parse(fs.readFileSync(existing.file, "utf8")));
     else {
-      // Rails keeps messages in config/locales/en.yml.
-      const rails = ["yml", "yaml"].find((ext) => fs.existsSync(path.join(cwd, "config", "locales", `en.${ext}`)));
+      const layout = detectLayout(cwd);
+      const targets = layout?.targetLocales.length ? layout.targetLocales : ["de", "fr"];
+      const notes = [];
+      if (!layout) notes.push('no message files found in the usual places; set "files" in glotci.json to your source file, with [locale] for the language code');
+      else {
+        notes.push(`found ${layout.found}`);
+        notes.push(layout.targetLocales.length ? `target locales from existing files: ${targets.join(", ")}` : `no other locales next to it yet; edit "targetLocales" (now ${targets.join(", ")})`);
+      }
       result = {
         config: {
           sourceLocale: "en",
-          targetLocales: ["de", "fr"],
-          files: [{ path: rails ? `config/locales/[locale].${rails}` : "locales/[locale].json" }],
+          targetLocales: targets,
+          files: layout?.files ?? [{ path: "locales/[locale].json" }],
           provider: { id: "anthropic" },
           instructions: "",
           glossary: {},
         },
-        notes: [rails ? `found config/locales/en.${rails}; edit the target locales in glotci.json` : "no existing i18n setup found; edit the file paths and locales in glotci.json"],
+        notes,
       };
     }
     const file = writeConfig(cwd, result.config, args.force);

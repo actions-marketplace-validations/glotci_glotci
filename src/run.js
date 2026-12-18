@@ -14,7 +14,7 @@ export function planWork(cwd, cfg, lock, { refresh = [], locales = null } = {}) 
   for (const file of cfg.files) {
     const sourcePath = path.join(cwd, resolvePattern(file.path, cfg.sourceLocale, file.localeDelimiter));
     const src = readMessages(sourcePath, localeCode(cfg.sourceLocale, file.localeDelimiter));
-    if (!src) throw new Error(`Source file not found: ${path.relative(cwd, sourcePath)}`);
+    if (!src) throw new Error(`Source file not found: ${rel(cwd, sourcePath)}. Point "files" in glotci.json at your source messages, with [locale] where the language code goes.`);
     const source = src.data;
     const { strings } = collectStrings(source);
     for (const locale of cfg.targetLocales) {

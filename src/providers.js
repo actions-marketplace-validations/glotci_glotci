@@ -1,6 +1,13 @@
 // Translation providers. Each provider exposes complete({ system, user, schema }) -> parsed JSON object.
 // Keys stay with the user: they are read from environment variables, never from the config file.
 
+/** An error that no retry or other batch can fix, such as missing credentials: stops the run. */
+export function fatal(message) {
+  const err = new Error(message);
+  err.fatal = true;
+  return err;
+}
+
 export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
 
 const OPENAI_COMPATIBLE = {
@@ -49,7 +56,9 @@ async function createAnthropicProvider(cfg) {
           : await client.messages.create(params);
       } catch (error) {
         if (error instanceof Anthropic.AuthenticationError) {
-          throw new Error("Anthropic rejected the credentials. Set ANTHROPIC_API_KEY (or run `ant auth login`).");
+          throw fatal("Anthropic rejected the credentials. Check ANTHROPIC_API_KEY (or run `ant auth login` again).");
+        } else if (/Could not resolve authentication method/i.test(error?.message ?? "")) {
+          throw fatal('No Anthropic credentials found. Set ANTHROPIC_API_KEY, run `ant auth login`, or choose another provider in glotci.json.');
         } else if (error instanceof Anthropic.RateLimitError) {
           throw new Error("Anthropic rate limit reached after retries. Try again later or lower batchSize.");
         } else if (error instanceof Anthropic.APIError) {

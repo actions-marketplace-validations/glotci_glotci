@@ -79,6 +79,7 @@ export async function translateItems(provider, { items, sourceLocale, targetLoca
           schema: SCHEMA,
         });
       } catch (err) {
+        if (err.fatal) throw err;
         for (const item of batch) failed.push({ ...item, errors: [err.message] });
         continue;
       }

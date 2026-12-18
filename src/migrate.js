@@ -17,8 +17,11 @@ const LINGO_PROVIDER_MAP = {
 export function fromLingoConfig(lingo) {
   const notes = [];
   const sourceLocale = lingo?.locale?.source;
-  const targetLocales = lingo?.locale?.targets;
-  if (!sourceLocale || !Array.isArray(targetLocales)) throw new Error(`i18n.json has no "locale.source" / "locale.targets"`);
+  const rawTargets = lingo?.locale?.targets;
+  if (!sourceLocale || !Array.isArray(rawTargets)) throw new Error(`i18n.json has no "locale.source" / "locale.targets"`);
+  // Lingo accepts the source locale in the target list; glotci does not translate a locale into itself.
+  const targetLocales = [...new Set(rawTargets)].filter((l) => l !== sourceLocale);
+  if (targetLocales.length < rawTargets.length) notes.push(`"${sourceLocale}" is the source locale, so it was left out of targetLocales`);
 
   // Versions before 1.1 map "path" -> "type"; later versions map "type" -> { include, exclude, lockedKeys, ignoredKeys }.
   const buckets = [];

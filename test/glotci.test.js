@@ -401,3 +401,12 @@ test("a fatal provider error (no credentials) stops the run with one message", a
   await assert.rejects(runTranslate(dir, { provider, log: () => {} }), /No credentials/);
   assert.equal(calls, 1);
 });
+
+test("migrate-from-lingo drops the source locale from targets (Lingo allows it)", () => {
+  const { config, notes } = fromLingoConfig({
+    locale: { source: "en", targets: ["de", "en", "pt_PT"] },
+    buckets: { json: { include: ["translations/[locale].json"] } },
+  });
+  assert.deepEqual(config.targetLocales, ["de", "pt_PT"]);
+  assert.ok(notes.some((n) => n.includes("source locale")));
+});

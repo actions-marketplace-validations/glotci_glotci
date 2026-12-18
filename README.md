@@ -106,7 +106,7 @@ JSON buckets, `lockedKeys`, `ignoredKeys` and provider settings are carried over
 
 ## Teams
 
-The CLI and Action are MIT-licensed and free. For teams we are building a review UI for translators and PMs, a shared glossary and translation memory across repositories, and quality reports on every PR. [Join as an early team](#) (refundable pre-order).
+The CLI and Action are MIT-licensed and free. For teams we are building a review UI for translators and PMs, a shared glossary and translation memory across repositories, and quality reports on every PR. [Join as an early team](https://glotci.github.io/glotci/#pricing) (refundable pre-order).
 
 ## License
 

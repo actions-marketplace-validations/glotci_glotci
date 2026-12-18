@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<!--
+  glotci landing + pre-order page. Static, no build step, no tracking.
+  Before publishing, replace the three placeholders below (search for "REPLACE_"):
+    REPLACE_TEAM_CHECKOUT_URL      checkout link for the Team pre-order (Polar / Lemon Squeezy)
+    REPLACE_BUSINESS_CHECKOUT_URL  checkout link for the Business pre-order
+    REPLACE_CONTACT_EMAIL          address for questions
+  The GitHub links assume the repository lives at github.com/glotci/glotci.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>glotci: localization that keeps up with your coding agent</title>
+<meta name="description" content="Open-source, bring-your-own-key localization for apps built with Claude Code, Codex and Cursor. Translates only what changed, checks every string, opens a pull request.">
+<style>
+  :root {
+    --bg: #fbfaf7; --fg: #1d1d1b; --muted: #5f5e58; --line: #e4e1d8;
+    --card: #ffffff; --accent: #2f5bd3; --accent-fg: #ffffff; --ok: #1f7a4a; --bad: #b3261e;
+    --code-bg: #16171a; --code-fg: #e7e6e1; --code-dim: #8d8c86;
+    --radius: 10px; --max: 1060px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #121212; --fg: #ecebe6; --muted: #a3a29b; --line: #2b2b29; --card: #1a1a19; --accent: #7a9cff; --accent-fg: #0d0d0d; --ok: #5cc48b; --bad: #ff8a80; --code-bg: #0c0c0d; }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  a { color: var(--accent); }
+  code, pre { font-family: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace; font-size: 0.9em; }
+  .wrap { max-width: var(--max); margin: 0 auto; padding: 0 20px; }
+  header.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0; }
+  .logo { font-weight: 700; font-size: 18px; letter-spacing: -0.01em; text-decoration: none; color: var(--fg); }
+  .logo span { color: var(--accent); }
+  nav a { color: var(--muted); text-decoration: none; margin-left: 20px; font-size: 15px; }
+  nav a:hover { color: var(--fg); }
+
+  .hero { padding: 56px 0 40px; display: grid; grid-template-columns: 1.05fr 1fr; gap: 40px; align-items: center; }
+  h1 { font-size: clamp(32px, 4.6vw, 50px); line-height: 1.08; letter-spacing: -0.025em; margin: 0 0 18px; }
+  .lede { font-size: 19px; color: var(--muted); margin: 0 0 26px; max-width: 34em; }
+  .actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .btn { display: inline-block; padding: 11px 18px; border-radius: 8px; font-weight: 600; text-decoration: none; border: 1px solid transparent; font-size: 15px; }
+  .btn.primary { background: var(--accent); color: var(--accent-fg); }
+  .btn.ghost { border-color: var(--line); color: var(--fg); background: var(--card); }
+  .install { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 14px; color: var(--muted); margin-top: 16px; }
+
+  .term { background: var(--code-bg); color: var(--code-fg); border-radius: var(--radius); padding: 16px 18px; overflow-x: auto; font-size: 13px; line-height: 1.65; box-shadow: 0 10px 30px rgba(0,0,0,.12); }
+  .term pre { margin: 0; font-size: 13px; }
+  .term .dim { color: var(--code-dim); }
+  .term .ok { color: #7ee2a8; }
+  .term .key { color: #9db6ff; }
+
+  section { padding: 56px 0; border-top: 1px solid var(--line); }
+  h2 { font-size: 28px; letter-spacing: -0.015em; margin: 0 0 10px; }
+  .sub { color: var(--muted); margin: 0 0 30px; max-width: 42em; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .card h3 { margin: 0 0 6px; font-size: 17px; }
+  .card p { margin: 0; color: var(--muted); font-size: 15px; }
+
+  table.ex { width: 100%; border-collapse: collapse; font-size: 14px; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  table.ex th, table.ex td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  table.ex th { font-weight: 600; color: var(--muted); font-size: 13px; }
+  table.ex tr:last-child td { border-bottom: 0; }
+  table.ex td code { white-space: pre-wrap; word-break: break-word; }
+  .scroll { overflow-x: auto; }
+
+  .notice { background: var(--card); border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: var(--radius); padding: 20px 22px; }
+  .notice pre { background: var(--code-bg); color: var(--code-fg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; margin: 14px 0 0; }
+
+  .pricing { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; align-items: stretch; }
+  .plan { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 24px; display: flex; flex-direction: column; }
+  .plan.feat { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .plan h3 { margin: 0; font-size: 18px; }
+  .price { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; margin: 10px 0 2px; }
+  .price small { font-size: 15px; font-weight: 500; color: var(--muted); }
+  .plan .who { color: var(--muted); font-size: 14px; margin: 0 0 16px; }
+  .plan ul { padding: 0; margin: 0 0 22px; list-style: none; font-size: 15px; flex: 1; }
+  .plan li { padding: 5px 0 5px 22px; position: relative; }
+  .plan li::before { content: "✓"; position: absolute; left: 0; color: var(--ok); font-weight: 700; }
+  .plan li.soon::before { content: "◦"; color: var(--muted); }
+  .plan li .tag { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-left: 4px; white-space: nowrap; }
+  .plan .btn { text-align: center; }
+  .fine { color: var(--muted); font-size: 14px; margin-top: 18px; }
+
+  details { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 18px; margin-bottom: 10px; }
+  summary { cursor: pointer; font-weight: 600; }
+  details p { color: var(--muted); margin: 10px 0 0; }
+
+  footer { padding: 34px 0 50px; color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); }
+
+  @media (max-width: 860px) {
+    .hero { grid-template-columns: 1fr; padding-top: 28px; }
+    .grid3, .pricing { grid-template-columns: 1fr; }
+    nav a.hide-sm { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <a class="logo" href="#">glot<span>ci</span></a>
+    <nav>
+      <a class="hide-sm" href="#how">How it works</a>
+      <a class="hide-sm" href="#lingo">Lingo.dev v0</a>
+      <a href="#pricing">Pricing</a>
+      <a href="https://github.com/glotci/glotci">GitHub</a>
+    </nav>
+  </header>
+
+  <div class="hero">
+    <div>
+      <h1>Localization that keeps up with your coding agent.</h1>
+      <p class="lede">Claude Code adds ten new UI strings before lunch. glotci translates only what changed, with your own LLM key, checks every string, and opens a pull request. Open source, no account, translations stay in your repo.</p>
+      <div class="actions">
+        <a class="btn primary" href="https://github.com/glotci/glotci">Get started on GitHub</a>
+        <a class="btn ghost" href="#pricing">Pre-order for teams</a>
+      </div>
+      <div class="install">npx glotci init &amp;&amp; npx glotci run</div>
+    </div>
+    <div class="term" aria-label="Example glotci run">
+<pre><span class="dim">$</span> npx glotci run
+messages/de.json: <span class="key">0 missing, 1 changed, 0 removed</span>
+messages/pl.json: <span class="key">0 missing, 1 changed, 0 removed</span>
+messages/ja.json: <span class="key">0 missing, 1 changed, 0 removed</span>
+<span class="ok">Translated 3 string(s) with anthropic/claude-opus-5-5.</span>
+
+<span class="dim">$</span> npx glotci check
+<span class="ok">All translations are present, up to date and pass the checks.</span></pre>
+    </div>
+  </div>
+</div>
+
+<section id="how">
+  <div class="wrap">
+    <h2>How it works</h2>
+    <p class="sub">A lock file remembers the source text every translation was made from. Edit one English string and exactly that key is re-translated in every language. Delete it and it disappears everywhere.</p>
+    <div class="grid3">
+      <div class="card"><h3>1. Only what changed</h3><p>No full re-translation, no drift. Your existing translations are adopted on the first run, so switching costs nothing.</p></div>
+      <div class="card"><h3>2. Checked before it lands</h3><p>Placeholders, tags, ICU plurals and glossary terms are verified. A failing string is retried with the problem explained to the model.</p></div>
+      <div class="card"><h3>3. A pull request, not a dashboard</h3><p>The GitHub Action opens one translation PR per push. <code>glotci check</code> blocks merges with missing or broken strings, without calling any model.</p></div>
+    </div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Real output, checked</h2>
+    <p class="sub">From a test run on a Paraglide project. Plural categories differ per language; glotci accepts them as long as the argument, placeholders and the <code>other</code> case survive.</p>
+    <div class="scroll">
+    <table class="ex">
+      <tr><th>Source (en)</th><th>Locale</th><th>Translation</th></tr>
+      <tr><td><code>Upgrade to &lt;b&gt;Acme Pro&lt;/b&gt; to export reports</code></td><td>de</td><td><code>Upgrade auf &lt;b&gt;Acme Pro&lt;/b&gt;, um Berichte zu exportieren</code></td></tr>
+      <tr><td><code>{count, plural, one {You have # invoice due} other {You have # invoices due}}</code></td><td>pl</td><td><code>{count, plural, one {Masz # fakturę do opłacenia} few {Masz # faktury do opłacenia} many {Masz # faktur do opłacenia} other {Masz # faktury do opłacenia}}</code></td></tr>
+      <tr><td><code>Invoice sent to {{email}}</code></td><td>ja</td><td><code>{{email}}に請求書を送ったよ</code></td></tr>
+    </table>
+    </div>
+    <p class="fine">Glossary in that run: <code>"Acme": "*"</code> (never translate) and <code>"invoice": { "pl": "faktura", "de": "Rechnung" }</code>, matched across inflections.</p>
+  </div>
+</section>
+
+<section id="lingo">
+  <div class="wrap">
+    <div class="notice">
+      <h2 style="margin-top:0">Using the <code>lingo.dev</code> v0 CLI?</h2>
+      <p style="margin:0">The <code>lingo.dev</code> npm package is deprecated, and its V1 API stops on <strong>29 January 2027</strong>. If you'd rather keep translating in your own CI with your own key, glotci reads your <code>i18n.json</code> and keeps your files and existing translations.</p>
+<pre>npx glotci migrate-from-lingo
+npx glotci run</pre>
+      <p class="fine" style="margin-bottom:0">JSON buckets, <code>lockedKeys</code>, <code>ignoredKeys</code> and provider settings carry over; anything that doesn't is listed. glotci is an independent project, not affiliated with Lingo.dev.</p>
+    </div>
+  </div>
+</section>
+
+<section id="pricing">
+  <div class="wrap">
+    <h2>Pricing</h2>
+    <p class="sub">The CLI and GitHub Action are free and MIT-licensed, forever. You pay your model provider directly. The team features below are being built now; pre-ordering funds them and gets you in first.</p>
+    <div class="pricing">
+      <div class="plan">
+        <h3>Open source</h3>
+        <div class="price">$0</div>
+        <p class="who">For anyone</p>
+        <ul>
+          <li>CLI and GitHub Action</li>
+          <li>Anthropic, OpenAI, OpenRouter, Mistral, Ollama</li>
+          <li>Placeholder, plural and glossary checks</li>
+          <li>Incremental lock file</li>
+          <li>Paraglide, i18next, next-intl JSON</li>
+        </ul>
+        <a class="btn ghost" href="https://github.com/glotci/glotci">Use it now</a>
+      </div>
+      <div class="plan feat">
+        <h3>Team</h3>
+        <div class="price">$29<small> / month</small></div>
+        <p class="who">Up to 3 repositories</p>
+        <ul>
+          <li class="soon">Review UI for translators and PMs <span class="tag">building</span></li>
+          <li class="soon">Shared glossary across repos <span class="tag">building</span></li>
+          <li class="soon">Translation memory <span class="tag">building</span></li>
+          <li class="soon">Quality report on every PR <span class="tag">building</span></li>
+          <li>Direct line to the maintainer</li>
+        </ul>
+        <a class="btn primary" href="REPLACE_TEAM_CHECKOUT_URL">Pre-order Team</a>
+      </div>
+      <div class="plan">
+        <h3>Business</h3>
+        <div class="price">$99<small> / month</small></div>
+        <p class="who">Unlimited repositories</p>
+        <ul>
+          <li class="soon">Everything in Team <span class="tag">building</span></li>
+          <li class="soon">Roles and approval rules <span class="tag">building</span></li>
+          <li class="soon">Audit log of changes <span class="tag">building</span></li>
+          <li>Priority on your file formats</li>
+          <li>Invoice billing</li>
+        </ul>
+        <a class="btn ghost" href="REPLACE_BUSINESS_CHECKOUT_URL">Pre-order Business</a>
+      </div>
+    </div>
+    <p class="fine">Pre-orders are billed now and fully refundable on request until the feature you paid for ships. Items marked <em>building</em> do not exist yet.</p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Questions</h2>
+    <details><summary>Where do my strings go?</summary><p>Only to the model provider you configure, with your key. glotci has no server. With Ollama, nothing leaves your machine.</p></details>
+    <details><summary>Which file formats are supported?</summary><p>JSON message files today: nested (i18next, next-intl, vue-i18n) and flat (Paraglide / inlang). YAML, PO, XLIFF and mobile formats are next; tell us which one you need.</p></details>
+    <details><summary>How much does translation cost?</summary><p>You pay your provider per token. glotci sends only missing and changed strings, in batches, so a typical push costs cents.</p></details>
+    <details><summary>Why pre-order something that isn't built?</summary><p>So we build what teams will pay for, not what we guess. If the team features don't ship, you get your money back.</p></details>
+    <details><summary>Who is behind this?</summary><p>An independent developer. Questions: <a href="mailto:REPLACE_CONTACT_EMAIL">REPLACE_CONTACT_EMAIL</a>.</p></details>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap">glotci · MIT licensed · <a href="https://github.com/glotci/glotci">GitHub</a> · Not affiliated with Lingo.dev, inlang or any model provider.</div>
+</footer>
+</body>
+</html>

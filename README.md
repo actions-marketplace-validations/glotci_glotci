@@ -1,0 +1,102 @@
+# glotci
+
+**Localization that keeps up with your coding agent.** When Claude Code, Codex or Cursor adds UI strings, glotci translates only what is new or changed, with **your own LLM key**, checks every result, and opens a pull request. No account, no hosted engine, translations stay in your repo.
+
+```bash
+npx glotci init        # reads project.inlang/settings.json or Lingo.dev's i18n.json if present
+export ANTHROPIC_API_KEY=...   # or use OpenAI, OpenRouter, Mistral, or a local Ollama model
+npx glotci run         # translate missing and changed strings
+npx glotci check       # CI gate: fails on missing, stale or broken translations (no LLM calls)
+```
+
+## What it checks
+
+Every translation must pass before it is written. A failed string is retried once, with the problems sent back to the model.
+
+- Placeholders survive exactly: `{name}`, `{{count}}`, `%s`, `%1$s`, `<b>…</b>`, `<0>…</0>`
+- ICU plurals keep their argument and include the `other` case
+- Glossary terms: keep `"Acme": "*"` untranslated, or force `"budget": { "de": "Budget" }`
+- Length warning when a translation is much longer than the source (UI overflow)
+
+## Only what changed
+
+`glotci.lock` records the source text each translation was made from. Edit an English string and only that key is re-translated in every language; delete it and it disappears from the target files. Existing translations are adopted as-is on the first run, so switching costs nothing.
+
+## GitHub Action
+
+```yaml
+# .github/workflows/translations.yml
+on:
+  push:
+    branches: [main]
+    paths: ["messages/en.json"]   # your source file
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  translate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: glotci/glotci@v0
+        with:
+          anthropic-api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+```
+
+The repository needs **Settings → Actions → General → Workflow permissions: "Read and write" and "Allow GitHub Actions to create and approve pull requests"** for `mode: pr`.
+
+Use `mode: check` in pull-request workflows to block merges with missing or broken translations, and `mode: commit` to commit straight to the branch.
+
+## Configuration
+
+```json
+{
+  "sourceLocale": "en",
+  "targetLocales": ["de", "pl", "ja"],
+  "files": [{ "path": "messages/[locale].json", "lockedKeys": ["brand.*"], "ignoredKeys": [] }],
+  "provider": { "id": "anthropic" },
+  "instructions": "Informal tone. Acme is a budgeting app for freelancers.",
+  "glossary": { "Acme": "*", "invoice": { "de": "Rechnung", "pl": "faktura" } }
+}
+```
+
+| Provider `id` | Key | Notes |
+|---|---|---|
+| `anthropic` (default) | `ANTHROPIC_API_KEY` or `ant auth login` | default model `claude-opus-5-5`; set `"model"` to change it |
+| `openai` | `OPENAI_API_KEY` | `"model"` required |
+| `openrouter` | `OPENROUTER_API_KEY` | `"model"` required |
+| `mistral` | `MISTRAL_API_KEY` | `"model"` required |
+| `ollama` | none | local models, `"model"` required |
+| `openai-compatible` | `GLOTCI_API_KEY` | `"baseUrl"` and `"model"` required |
+
+`instructions` can also be set per locale, which helps with tone: an informal "du / ty" makes sense in German and Polish but reads oddly in Japanese.
+
+```json
+"instructions": {
+  "*": "Acme is a budgeting app for freelancers.",
+  "de": "Informal: use du.",
+  "pl": "Informal: use ty.",
+  "ja": "Polite but friendly (です/ます)."
+}
+```
+
+Works with nested JSON (i18next, next-intl, vue-i18n) and flat JSON (Paraglide / inlang message format). Paraglide variant messages are left untouched. YAML, PO, XLIFF and mobile formats are not supported yet: open an issue with your format.
+
+## Moving from the `lingo.dev` v0 CLI
+
+The `lingo.dev` npm package is deprecated and its V1 API stops on **29 January 2027**. If you want to keep translating in your own CI with your own key:
+
+```bash
+npx glotci migrate-from-lingo   # reads i18n.json, keeps your files and existing translations
+npx glotci run
+```
+
+JSON buckets, `lockedKeys`, `ignoredKeys` and provider settings are carried over; anything that is not is listed. glotci is an independent project and is not affiliated with Lingo.dev.
+
+## Teams
+
+The CLI and Action are MIT-licensed and free. For teams we are building a review UI for translators and PMs, a shared glossary and translation memory across repositories, and quality reports on every PR. [Join as an early team](#) (refundable pre-order).
+
+## License
+
+MIT

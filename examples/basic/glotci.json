@@ -1,0 +1,5 @@
+{ "sourceLocale": "en", "targetLocales": ["de", "pl", "ja"],
+  "files": [{ "path": "messages/[locale].json", "lockedKeys": ["brand"] }],
+  "provider": { "id": "anthropic" },
+  "instructions": "Acme is a budgeting app for freelancers. Informal tone (du / ty).",
+  "glossary": { "Acme": "*", "invoice": { "de": "Rechnung", "pl": "faktura" } } }

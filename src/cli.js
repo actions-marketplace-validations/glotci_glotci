@@ -1,0 +1,120 @@
+import fs from "node:fs";
+import path from "node:path";
+import { CONFIG_FILE, loadConfig, validateConfig } from "./config.js";
+import { runTranslate, runCheck } from "./run.js";
+import { createProvider } from "./providers.js";
+import { fromLingoConfig, fromInlangSettings, detectExisting } from "./migrate.js";
+
+const HELP = `glotci - bring-your-own-key localization for apps built with coding agents
+
+Usage:
+  glotci init                  create glotci.json (reads project.inlang/settings.json or i18n.json if present)
+  glotci migrate-from-lingo    convert a Lingo.dev CLI v0 i18n.json into glotci.json
+  glotci run [--dry-run]       translate missing and changed strings, then check them
+  glotci check                 fail if any string is missing, out of date or breaks a check (no LLM calls)
+
+Options:
+  --cwd <dir>                  project directory (default: current directory)
+  --force                      overwrite an existing glotci.json (init, migrate-from-lingo)
+
+Keys are read from the environment: ANTHROPIC_API_KEY (or \`ant auth login\`), OPENAI_API_KEY,
+OPENROUTER_API_KEY, MISTRAL_API_KEY, or GLOTCI_API_KEY for any OpenAI-compatible endpoint.`;
+
+function parseArgs(argv) {
+  const args = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === "--cwd") args.cwd = argv[++i];
+    else if (a === "--dry-run") args.dryRun = true;
+    else if (a === "--force") args.force = true;
+    else if (a === "-h" || a === "--help") args.help = true;
+    else args._.push(a);
+  }
+  return args;
+}
+
+function writeConfig(cwd, config, force) {
+  const file = path.join(cwd, CONFIG_FILE);
+  if (fs.existsSync(file) && !force) throw new Error(`${CONFIG_FILE} already exists. Use --force to overwrite it.`);
+  validateConfig(config);
+  fs.writeFileSync(file, JSON.stringify(config, null, 2) + "\n", "utf8");
+  return file;
+}
+
+function stepSummary(markdown) {
+  const file = process.env.GITHUB_STEP_SUMMARY;
+  if (file) fs.appendFileSync(file, markdown + "\n");
+}
+
+export async function main(argv) {
+  const args = parseArgs(argv);
+  const cwd = path.resolve(args.cwd ?? process.cwd());
+  const cmd = args._[0];
+  if (args.help || !cmd) {
+    console.log(HELP);
+    return cmd || args.help ? 0 : 1;
+  }
+
+  if (cmd === "init") {
+    const existing = detectExisting(cwd);
+    let result;
+    if (existing?.kind === "inlang") result = fromInlangSettings(JSON.parse(fs.readFileSync(existing.file, "utf8")));
+    else if (existing?.kind === "lingo") result = fromLingoConfig(JSON.parse(fs.readFileSync(existing.file, "utf8")));
+    else {
+      result = {
+        config: {
+          sourceLocale: "en",
+          targetLocales: ["de", "fr"],
+          files: [{ path: "locales/[locale].json" }],
+          provider: { id: "anthropic" },
+          instructions: "",
+          glossary: {},
+        },
+        notes: ["no existing i18n setup found; edit the file paths and locales in glotci.json"],
+      };
+    }
+    const file = writeConfig(cwd, result.config, args.force);
+    console.log(`Created ${path.relative(cwd, file)}${existing ? ` from ${path.relative(cwd, existing.file)}` : ""}`);
+    for (const n of result.notes) console.log(`  note: ${n}`);
+    return 0;
+  }
+
+  if (cmd === "migrate-from-lingo") {
+    const lingoFile = path.join(cwd, "i18n.json");
+    if (!fs.existsSync(lingoFile)) throw new Error(`No i18n.json found in ${cwd}`);
+    const { config, notes } = fromLingoConfig(JSON.parse(fs.readFileSync(lingoFile, "utf8")));
+    const file = writeConfig(cwd, config, args.force);
+    console.log(`Created ${path.relative(cwd, file)} from i18n.json (${config.files.length} file pattern(s), ${config.targetLocales.length} target locale(s)).`);
+    for (const n of notes) console.log(`  note: ${n}`);
+    console.log(`Existing translations are kept as they are. Next: set your API key and run "glotci run".`);
+    return 0;
+  }
+
+  if (cmd === "run") {
+    const cfg = loadConfig(cwd);
+    const provider = args.dryRun ? null : await createProvider(cfg.provider);
+    const report = await runTranslate(cwd, { provider, dryRun: args.dryRun });
+    if (args.dryRun) return 0;
+    console.log(`Translated ${report.translated} string(s) with ${provider.name}.`);
+    for (const w of report.warnings) console.log(`  warning ${w.file} ${w.id}: ${w.warnings.join("; ")}`);
+    for (const f of report.failed) console.error(`  FAILED ${f.file} ${f.id}: ${f.errors.join("; ")}`);
+    const rows = report.files.map((f) => `| ${f.file} | ${f.translated} | ${f.failed} | ${f.removed} |`).join("\n");
+    stepSummary(`### glotci\n\n| File | Translated | Failed | Removed |\n|---|---|---|---|\n${rows || "| (no changes) | 0 | 0 | 0 |"}\n`);
+    return report.failed.length ? 1 : 0;
+  }
+
+  if (cmd === "check") {
+    const problems = runCheck(cwd);
+    if (!problems.length) {
+      console.log("All translations are present, up to date and pass the checks.");
+      return 0;
+    }
+    for (const p of problems) console.error(`  ${p}`);
+    console.error(`${problems.length} problem(s). Run "glotci run" to fix missing and out-of-date strings.`);
+    stepSummary(`### glotci check: ${problems.length} problem(s)\n\n${problems.slice(0, 50).map((p) => `- ${p}`).join("\n")}\n`);
+    return 1;
+  }
+
+  console.error(`Unknown command "${cmd}".\n\n${HELP}`);
+  return 1;
+}

@@ -1,0 +1,44 @@
+{
+  "name": "glotci",
+  "version": "0.1.0",
+  "description": "Open-source, bring-your-own-key localization for apps built with coding agents. Translates new and changed strings in CI and checks placeholders, plurals and glossary terms.",
+  "type": "module",
+  "bin": {
+    "glotci": "bin/glotci.js"
+  },
+  "files": [
+    "bin",
+    "src",
+    "action.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/glotci/glotci.git"
+  },
+  "homepage": "https://github.com/glotci/glotci#readme",
+  "bugs": {
+    "url": "https://github.com/glotci/glotci/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.22.0"
+  },
+  "keywords": [
+    "i18n",
+    "localization",
+    "translation",
+    "llm",
+    "github-action",
+    "paraglide",
+    "i18next",
+    "ci"
+  ],
+  "license": "MIT"
+}

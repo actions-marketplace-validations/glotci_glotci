@@ -1,0 +1,200 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { checkTranslation, placeholders } from "../src/checks.js";
+import { collectStrings, buildTarget } from "../src/formats.js";
+import { runTranslate, runCheck } from "../src/run.js";
+import { fromLingoConfig, fromInlangSettings } from "../src/migrate.js";
+import { translateItems } from "../src/translate.js";
+
+function tmpProject(files) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "glotci-"));
+  for (const [name, content] of Object.entries(files)) {
+    const p = path.join(dir, name);
+    fs.mkdirSync(path.dirname(p), { recursive: true });
+    fs.writeFileSync(p, typeof content === "string" ? content : JSON.stringify(content, null, 2));
+  }
+  return dir;
+}
+
+const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+
+/** Fake provider: "translates" by prefixing the locale, keeping placeholders. Records every request. */
+function fakeProvider(transform = (text, locale) => `[${locale}] ${text}`) {
+  const calls = [];
+  return {
+    name: "fake",
+    calls,
+    async complete({ system, user }) {
+      const locale = system.match(/to locale "([^"]+)"/)[1];
+      const items = JSON.parse(user.slice(user.indexOf("[")));
+      calls.push({ locale, keys: items.map((i) => i.key), items });
+      return { translations: items.map((i) => ({ key: i.key, text: transform(i.text, locale, i) })) };
+    },
+  };
+}
+
+test("placeholders cover mustache, printf, ICU and tags", () => {
+  assert.deepEqual(placeholders("Hi {{name}}, you have %d <b>new</b> {count, plural, one {# item} other {# items}}"), [
+    "icu:count,plural",
+    "mustache:{{name}}",
+    "printf:%d",
+    "tag:</b>",
+    "tag:<b>",
+  ]);
+});
+
+test("checks catch lost placeholders, missing plural other, and glossary", () => {
+  const glossary = { Acme: "*", invoice: { de: "Rechnung" } };
+  assert.deepEqual(checkTranslation({ source: "Hello {name}", translation: "Hallo {Name}", locale: "de" }).errors, [
+    "missing placeholder(s): icu:name",
+    "unexpected placeholder(s): icu:Name",
+  ].map((e) => e.replace(/icu:/g, "")));
+  assert.ok(
+    checkTranslation({ source: "{n, plural, one {# file} other {# files}}", translation: "{n, plural, one {# Datei}}", locale: "de" }).errors.some((e) =>
+      e.includes('"other"'),
+    ),
+  );
+  const g = checkTranslation({ source: "Send the Acme invoice", translation: "Sende die Acme-Faktura", locale: "de", glossary });
+  assert.deepEqual(g.errors, ['glossary: "invoice" must be rendered as "Rechnung"']);
+  assert.deepEqual(checkTranslation({ source: "Send the Acme invoice", translation: "Acme-Rechnung senden", locale: "de", glossary }).errors, []);
+});
+
+test("nested structure and key order follow the source; removed keys are pruned", () => {
+  const source = { $schema: "x", home: { title: "Home", cta: "Go" }, n: 5 };
+  const target = { home: { old: "alt", title: "Start" }, n: 7 };
+  const out = buildTarget(source, target, new Map([["home.title", "Start"], ["home.cta", "Los"]]));
+  assert.deepEqual(out, { $schema: "x", home: { title: "Start", cta: "Los" }, n: 7 });
+  assert.deepEqual(collectStrings(source).strings.map((s) => s.id), ["home.title", "home.cta"]);
+});
+
+test("run translates missing keys, adopts existing ones, and re-translates only changed keys", async () => {
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en", targetLocales: ["de", "pl"], files: [{ path: "locales/[locale].json" }] },
+    "locales/en.json": { home: { title: "Welcome {name}", cta: "Start" } },
+    "locales/de.json": { home: { title: "Willkommen {name}" } },
+  });
+  const p1 = fakeProvider();
+  const r1 = await runTranslate(dir, { provider: p1, log: () => {} });
+  assert.equal(r1.failed.length, 0);
+  assert.deepEqual(read(dir, "locales/de.json"), { home: { title: "Willkommen {name}", cta: "[de] Start" } });
+  assert.deepEqual(read(dir, "locales/pl.json"), { home: { title: "[pl] Welcome {name}", cta: "[pl] Start" } });
+  assert.deepEqual(runCheck(dir), []);
+
+  // Nothing changed: no model calls.
+  const p2 = fakeProvider();
+  await runTranslate(dir, { provider: p2, log: () => {} });
+  assert.equal(p2.calls.length, 0);
+
+  // Change one source string and remove another.
+  fs.writeFileSync(path.join(dir, "locales/en.json"), JSON.stringify({ home: { title: "Hello {name}" } }));
+  assert.ok(runCheck(dir).some((p) => p.includes("out of date")));
+  const p3 = fakeProvider();
+  await runTranslate(dir, { provider: p3, log: () => {} });
+  assert.deepEqual(p3.calls.map((c) => [c.locale, c.keys]), [["de", ["home.title"]], ["pl", ["home.title"]]]);
+  assert.deepEqual(read(dir, "locales/de.json"), { home: { title: "[de] Hello {name}" } });
+  assert.deepEqual(runCheck(dir), []);
+});
+
+test("a translation that keeps failing checks is reported and retried on the next run", async () => {
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en", targetLocales: ["de"], files: [{ path: "m/[locale].json" }] },
+    "m/en.json": { a: "Hi {name}", b: "Bye" },
+  });
+  const broken = fakeProvider((text) => text.replace("{name}", "{Name}"));
+  const r = await runTranslate(dir, { provider: broken, log: () => {} });
+  assert.deepEqual(r.failed.map((f) => f.id), ["a"]);
+  assert.equal(broken.calls.length, 2, "failed key is retried once with feedback");
+  assert.ok(broken.calls[1].items[0].previous_attempt_problems[0].includes("missing placeholder"));
+  assert.deepEqual(read(dir, "m/de.json"), { b: "Bye" });
+  assert.ok(runCheck(dir).some((p) => p.includes("a is missing")));
+  const fixed = fakeProvider();
+  await runTranslate(dir, { provider: fixed, log: () => {} });
+  assert.deepEqual(fixed.calls[0].keys, ["a"]);
+});
+
+test("lockedKeys copy the source; ignoredKeys keep whatever the target has", async () => {
+  const dir = tmpProject({
+    "glotci.json": {
+      sourceLocale: "en",
+      targetLocales: ["fr"],
+      files: [{ path: "[locale].json", lockedKeys: ["brand.*"], ignoredKeys: ["legal"] }],
+    },
+    "en.json": { brand: { name: "Acme" }, legal: "Terms", hi: "Hi" },
+    "fr.json": { legal: "Conditions (relu par un juriste)" },
+  });
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  assert.deepEqual(read(dir, "fr.json"), { brand: { name: "Acme" }, legal: "Conditions (relu par un juriste)", hi: "[fr] Hi" });
+});
+
+test("provider errors mark the batch failed instead of crashing", async () => {
+  const provider = { name: "down", complete: async () => { throw new Error("HTTP 503"); } };
+  const r = await translateItems(provider, { items: [{ id: "x", source: "Hello" }], sourceLocale: "en", targetLocale: "de" });
+  assert.deepEqual(r.failed, [{ id: "x", errors: ["HTTP 503"] }]);
+});
+
+test("migrates Lingo.dev i18n.json (v1.x buckets and legacy path->type form)", () => {
+  const modern = fromLingoConfig({
+    version: 1.8,
+    locale: { source: "en", targets: ["es", "pt-BR"] },
+    buckets: {
+      json: { include: ["locales/[locale].json", { path: "app/[locale]/common.json", delimiter: "_" }, "docs/**/[locale].json"], lockedKeys: ["brand"] },
+      markdown: { include: ["content/[locale]/*.md"] },
+    },
+    provider: { id: "openai", model: "gpt-x", prompt: "Translate from {source} to {target}, keep it short." },
+  });
+  assert.deepEqual(modern.config.files, [
+    { path: "locales/[locale].json", localeDelimiter: null, lockedKeys: ["brand"], ignoredKeys: [] },
+    { path: "app/[locale]/common.json", localeDelimiter: "_", lockedKeys: ["brand"], ignoredKeys: [] },
+  ]);
+  assert.deepEqual(modern.config.provider, { id: "openai", model: "gpt-x" });
+  assert.ok(modern.notes.some((n) => n.includes("glob")));
+  assert.ok(modern.notes.some((n) => n.includes("markdown")));
+
+  const legacy = fromLingoConfig({ version: 1, locale: { source: "en", targets: ["de"] }, buckets: { "i18n/[locale].json": "json" } });
+  assert.deepEqual(legacy.config.files.map((f) => f.path), ["i18n/[locale].json"]);
+  assert.equal(legacy.config.provider.id, "anthropic");
+});
+
+test("migrates inlang / Paraglide settings", () => {
+  const { config } = fromInlangSettings({
+    baseLocale: "en",
+    locales: ["en", "de", "ja"],
+    "plugin.inlang.messageFormat": { pathPattern: "./messages/{locale}.json" },
+  });
+  assert.deepEqual(config.files, [{ path: "messages/[locale].json" }]);
+  assert.deepEqual(config.targetLocales, ["de", "ja"]);
+});
+
+test("locale delimiter rewrites the code in file paths", async () => {
+  const dir = tmpProject({
+    "glotci.json": { sourceLocale: "en-US", targetLocales: ["pt-BR"], files: [{ path: "l/[locale].json", localeDelimiter: "_" }] },
+    "l/en_US.json": { a: "Hi" },
+  });
+  await runTranslate(dir, { provider: fakeProvider(), log: () => {} });
+  assert.deepEqual(read(dir, "l/pt_BR.json"), { a: "[pt-BR] Hi" });
+});
+
+test("glossary check tolerates inflection but keeps protected terms exact", () => {
+  const glossary = { Acme: "*", invoice: { pl: "faktura", de: "Rechnung" } };
+  const ok = (source, translation, locale) => checkTranslation({ source, translation, locale, glossary }).errors;
+  assert.deepEqual(ok("You have # invoices", "Masz # faktur", "pl"), []);
+  assert.deepEqual(ok("Send the invoice", "Wyślij fakturę", "pl"), []);
+  assert.deepEqual(ok("Your invoices", "Deine Rechnungen", "de"), []);
+  assert.equal(ok("Send the invoice", "Wyślij rachunek", "pl").length, 1);
+  assert.equal(ok("Open Acme", "Otwórz Akme", "pl").length, 1);
+});
+
+test("per-locale instructions reach only their locale", async () => {
+  const seen = [];
+  const provider = { name: "spy", complete: async ({ system, user }) => {
+    seen.push(system);
+    const items = JSON.parse(user.slice(user.indexOf("[")));
+    return { translations: items.map((i) => ({ key: i.key, text: i.text })) };
+  } };
+  await translateItems(provider, { items: [{ id: "a", source: "Hi" }], sourceLocale: "en", targetLocale: "ja-JP",
+    instructions: { "*": "ALL", ja: "JAPANESE", de: "GERMAN" } });
+  assert.ok(seen[0].includes("ALL") && seen[0].includes("JAPANESE") && !seen[0].includes("GERMAN"));
+});

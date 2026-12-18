@@ -1,0 +1,91 @@
+name: glotci
+description: Translate new and changed UI strings with your own LLM key, check placeholders and glossary terms, and open a pull request.
+branding:
+  icon: globe
+  color: blue
+
+inputs:
+  mode:
+    description: "pr (open or update a translation PR), commit (commit to the current branch), or check (fail if anything is missing; no LLM calls)"
+    default: pr
+  working-directory:
+    description: Directory that contains glotci.json
+    default: .
+  anthropic-api-key:
+    description: Anthropic API key (for provider "anthropic")
+    required: false
+  openai-api-key:
+    description: OpenAI API key (for provider "openai")
+    required: false
+  api-key:
+    description: Key for any OpenAI-compatible endpoint (provider "openai-compatible"), exposed as GLOTCI_API_KEY
+    required: false
+  branch:
+    description: Branch used for the translation pull request
+    default: glotci/translations
+  token:
+    description: Token used to push and open the pull request
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 22
+
+    - name: Install glotci
+      shell: bash
+      run: npm install --omit=dev --no-audit --no-fund --prefix "$GITHUB_ACTION_PATH" >/dev/null
+
+    - name: Check translations
+      if: inputs.mode == 'check'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: node "$GITHUB_ACTION_PATH/bin/glotci.js" check
+
+    - name: Translate
+      if: inputs.mode != 'check'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        ANTHROPIC_API_KEY: ${{ inputs.anthropic-api-key }}
+        OPENAI_API_KEY: ${{ inputs.openai-api-key }}
+        GLOTCI_API_KEY: ${{ inputs.api-key }}
+      run: node "$GITHUB_ACTION_PATH/bin/glotci.js" run
+
+    - name: Commit translations
+      if: inputs.mode == 'commit'
+      shell: bash
+      env:
+        WORKDIR: ${{ inputs.working-directory }}
+      run: |
+        git config user.name "glotci[bot]"
+        git config user.email "glotci[bot]@users.noreply.github.com"
+        git add -A -- "$WORKDIR"
+        if git diff --cached --quiet; then echo "No translation changes."; exit 0; fi
+        git commit -m "chore(i18n): update translations"
+        git push
+
+    - name: Open or update pull request
+      if: inputs.mode == 'pr'
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        BRANCH: ${{ inputs.branch }}
+        WORKDIR: ${{ inputs.working-directory }}
+        BASE: ${{ github.ref_name }}
+      run: |
+        git config user.name "glotci[bot]"
+        git config user.email "glotci[bot]@users.noreply.github.com"
+        git add -A -- "$WORKDIR"
+        if git diff --cached --quiet; then echo "No translation changes."; exit 0; fi
+        git checkout -B "$BRANCH"
+        git commit -m "chore(i18n): update translations"
+        git push --force origin "$BRANCH"
+        body="Translations for strings that were added or changed on \`$BASE\`. Every string passed glotci's placeholder, plural and glossary checks."
+        if gh pr view "$BRANCH" --json state -q .state 2>/dev/null | grep -q OPEN; then
+          echo "Updated the open pull request."
+        else
+          gh pr create --base "$BASE" --head "$BRANCH" --title "Update translations" --body "$body"
+        fi

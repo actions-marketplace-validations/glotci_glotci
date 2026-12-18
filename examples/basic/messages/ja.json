@@ -1,0 +1,10 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "brand": "Acme",
+  "greeting": "おかえり、{name}さん！",
+  "invoices_due": "{count, plural, other {期限が近い請求書が#件あるよ}}",
+  "cta_upgrade": "<b>Acme Pro</b>にアップグレードしてレポートをエクスポートしよう",
+  "last_sync": "最終同期：%s前",
+  "empty_state": "まだ何もないよ。CSVをインポートするか、銀行口座を連携しよう。",
+  "invoice_sent": "{{email}}に請求書を送ったよ"
+}

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "brand": "Acme",
+  "greeting": "Willkommen zurück, {name}!",
+  "invoices_due": "{count, plural, one {Du hast # fällige Rechnung} other {Du hast # fällige Rechnungen}}",
+  "cta_upgrade": "Upgrade auf <b>Acme Pro</b>, um Berichte zu exportieren",
+  "last_sync": "Zuletzt vor %s synchronisiert",
+  "empty_state": "Hier ist noch nichts. Importiere eine CSV-Datei oder verbinde deine Bank.",
+  "invoice_sent": "Rechnung an {{email}} gesendet"
+}

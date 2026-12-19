@@ -1,5 +1,5 @@
 name: glotci
-description: "CI gate for translations, whoever wrote them: placeholders, plural forms, untranslated copy, glossary. No LLM calls in check mode."
+description: "CI gate for translations, whoever wrote them: placeholders, plural forms, untranslated copy, glossary. Check needs no LLM."
 branding:
   icon: globe
   color: blue

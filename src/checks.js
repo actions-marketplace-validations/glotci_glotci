@@ -86,6 +86,22 @@ function escapeRe(s) {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+const MODEL_NOTE = /\((note|uwaga|hinweis|remarque|nota)\s*:|^\s*(translation|tłumaczenie|übersetzung|traduction)\s*:/iu;
+
+/** Words of prose in a message, ignoring placeholders and tags. */
+function proseWords(text) {
+  return text.replace(/\{[^{}]*\}|<[^>]+>|%\d*\$?\w/g, " ").split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w)).length;
+}
+
+/** CLDR plural categories the locale needs that an ICU plural translation does not provide. */
+export function missingPluralCategories(translation, locale) {
+  let needed;
+  try { needed = new Intl.PluralRules(locale).resolvedOptions().pluralCategories; } catch { return []; }
+  const have = new Set([...translation.matchAll(/\b(zero|one|two|few|many|other)\s*\{/g)].map((m) => m[1]));
+  return needed.filter((c) => !have.has(c));
+}
+
 export function checkTranslation({ source, translation, locale, glossary, maxLengthRatio = 2.5 }) {
   const errors = [];
   const warnings = [];
@@ -98,6 +114,19 @@ export function checkTranslation({ source, translation, locale, glossary, maxLen
   if (extra.length) errors.push(`unexpected placeholder(s): ${extra.map(pretty).join(", ")}`);
   if (/\{\s*\w+\s*,\s*plural\s*,/.test(source) && !/\bother\s*\{/.test(translation)) {
     errors.push(`plural message is missing the required "other" case`);
+  }
+  if (/\{\s*\w+\s*,\s*plural\s*,/.test(source) && /\bother\s*\{/.test(translation)) {
+    const missingCats = missingPluralCategories(translation, locale);
+    if (missingCats.length) errors.push(`plural message is missing the ${locale} case(s): ${missingCats.join(", ")}`);
+  }
+  if (translation.trim() === source.trim() && proseWords(source) >= 3) {
+    errors.push("translation is identical to the source (left untranslated?)");
+  }
+  if (/^(ja|zh|ko)\b/i.test(locale) && proseWords(source) >= 2 && !CJK.test(translation)) {
+    errors.push(`translation has no ${locale} script characters`);
+  }
+  if (MODEL_NOTE.test(translation) && !MODEL_NOTE.test(source)) {
+    errors.push("translation contains a note from the model");
   }
   for (const { term, expected, keep } of glossaryFor(glossary, source, locale)) {
     if (!containsTerm(translation, expected, keep)) {

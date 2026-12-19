@@ -123,7 +123,7 @@ Opens a local page (127.0.0.1 only, protected by a per-session token) where a tr
 - an approval lapses when the source text or the translation changes;
 - `glotci check --require-review` (or `"review": { "required": true }` in `glotci.json`) fails CI until every translation is approved.
 
-In the [demo repository](https://github.com/glotci/demo), review is required: [pull request #2](https://github.com/glotci/demo/pull/2) failed its `glotci` check until its three new translations were approved, then passed.
+In the [demo repository](https://github.com/glotci/demo), review is required: [pull request #2](https://github.com/glotci/demo/pull/2) carries machine translations nobody has approved yet, so its `glotci` status fails until someone approves them with `glotci review`.
 
 The free tier covers 25 approvals per repository. A [glotci Team license](https://glotci.github.io/glotci/#pricing) ($29/month) unlocks unlimited approvals:
 

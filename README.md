@@ -14,7 +14,9 @@ npx glotci check       # CI gate: fails on missing, stale or broken translations
 Every translation must pass before it is written. A failed string is retried once, with the problems sent back to the model.
 
 - Placeholders survive exactly: `{name}`, `{{count}}`, `%{name}`, `%name%`, `%s`, `%1$s`, `<b>…</b>`, `<0>…</0>`
-- ICU plurals keep their argument and include the `other` case
+- ICU plurals keep their argument and include every form the target language needs (`other`, plus e.g. `few`/`many` for Polish), taken from `Intl.PluralRules`
+- Not left in English: a translation that is an unchanged copy of a sentence fails; Japanese, Chinese and Korean translations must actually use that script
+- No model chatter: notes such as `(Note: …)` or a leading `Translation:` fail
 - Glossary terms: keep `"Acme": "*"` untranslated, or force `"budget": { "de": "Budget" }`
 - Length warning when a translation is much longer than the source (UI overflow)
 

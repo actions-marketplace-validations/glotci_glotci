@@ -1,7 +1,7 @@
 {
   "name": "glotci",
   "version": "0.4.4",
-  "description": "Open-source, bring-your-own-key localization for apps built with coding agents. Translates new and changed strings in CI and checks placeholders, plurals and glossary terms.",
+  "description": "CI gate for i18n translations, whoever wrote them: placeholders, plural forms, untranslated copy, wrong script, glossary. No LLM calls in check mode. Optional BYO-key translation.",
   "type": "module",
   "bin": {
     "glotci": "bin/glotci.js"

@@ -9,7 +9,7 @@ import { getLicense, activateLicense, removeStoredLicense, FREE_REVIEWS } from "
 import { createProvider } from "./providers.js";
 import { fromLingoConfig, fromInlangSettings, detectExisting, detectLayout } from "./migrate.js";
 
-const HELP = `glotci - bring-your-own-key localization for apps built with coding agents
+const HELP = `glotci - a CI gate for translations, whoever wrote them (check makes no LLM calls)
 
 Usage:
   glotci init                  create glotci.json: reads project.inlang/settings.json or i18n.json, or finds

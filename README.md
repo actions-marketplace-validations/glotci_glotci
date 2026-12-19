@@ -1,17 +1,21 @@
 # glotci
 
-**Localization that keeps up with your coding agent.** When Claude Code, Codex or Cursor adds UI strings, glotci translates only what is new or changed, with **your own LLM key**, checks every result, and opens a pull request. No account, no hosted engine, translations stay in your repo.
+**A CI gate for translations, whoever wrote them.** `glotci check` fails the build on renamed placeholders, missing plural forms, sentences left in English, notes from a model and glossary violations, in the message files you already have. No LLM calls, no account, no API key. Translations from a person, a TMS or a coding agent are checked the same way.
+
+If you want, `glotci run` also fills in missing and changed strings with **your own LLM key** and runs every result through the same checks before writing it.
 
 ```bash
 npx glotci init        # finds your message files (next-intl, i18next, Rails, ...) or reads inlang / Lingo.dev configs
-export ANTHROPIC_API_KEY=...   # or use OpenAI, OpenRouter, Mistral, or a local Ollama model
-npx glotci run         # translate missing and changed strings
 npx glotci check       # CI gate: fails on missing, stale or broken translations (no LLM calls)
+
+# optional: translate missing and changed strings with your own key
+export ANTHROPIC_API_KEY=...   # or use OpenAI, OpenRouter, Mistral, or a local Ollama model
+npx glotci run
 ```
 
 ## What it checks
 
-Every translation must pass before it is written. A failed string is retried once, with the problems sent back to the model.
+`check` runs these on every translation in your files. `run` runs them on each new translation before writing it, and retries a failed string once with the problems sent back to the model.
 
 - Placeholders survive exactly: `{name}`, `{{count}}`, `%{name}`, `%name%`, `%s`, `%1$s`, `<b>…</b>`, `<0>…</0>`
 - ICU plurals keep their argument and include every form the target language needs (`other`, plus e.g. `few`/`many` for Polish), taken from `Intl.PluralRules`
@@ -31,6 +35,23 @@ npx glotci run --refresh ja
 ```
 
 ## GitHub Action
+
+As a pull-request check (no key needed):
+
+```yaml
+# .github/workflows/translation-check.yml
+on: pull_request
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: glotci/glotci@v0
+        with:
+          mode: check
+```
+
+To translate new strings with your own key and open a pull request:
 
 ```yaml
 # .github/workflows/translations.yml
@@ -58,7 +79,7 @@ The repository needs **Settings → Actions → General → Workflow permissions
 
 Pass `args: "--refresh ja"` to refresh a locale after changing its instructions.
 
-Use `mode: check` in pull-request workflows to block merges with missing or broken translations, and `mode: commit` to commit straight to the branch.
+Use `mode: commit` to commit translations straight to the branch instead of opening a pull request.
 
 ## Configuration
 

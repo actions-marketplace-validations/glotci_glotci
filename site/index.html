@@ -8,8 +8,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>glotci: localization that keeps up with your coding agent</title>
-<meta name="description" content="Open-source, bring-your-own-key localization for apps built with Claude Code, Codex and Cursor. Translates only what changed, checks every string, opens a pull request.">
+<title>glotci: a CI gate for translations, whoever wrote them</title>
+<meta name="description" content="Open-source CI gate for i18n files: fails on renamed placeholders, missing plural forms, untranslated copy and model notes. No LLM calls. Optional translation with your own key.">
 <style>
   :root {
     --bg: #fbfaf7; --fg: #1d1d1b; --muted: #5f5e58; --line: #e4e1d8;
@@ -111,23 +111,21 @@
 
   <div class="hero">
     <div>
-      <h1>Localization that keeps up with your coding agent.</h1>
-      <p class="lede">Claude Code adds ten new UI strings before lunch. glotci translates only what changed, with your own LLM key, checks every string, and opens a pull request. Open source, no account, translations stay in your repo.</p>
+      <h1>A CI gate for translations, whoever wrote them.</h1>
+      <p class="lede">A person, a TMS or a coding agent wrote your translations. <code>glotci check</code> fails the build on renamed placeholders, missing plural forms, sentences left in English and notes from a model, in the files you already have. No LLM calls, no account. If you want, <code>glotci run</code> also fills in missing strings with your own LLM key.</p>
       <div class="actions">
         <a class="btn primary" href="https://github.com/glotci/glotci">Get started on GitHub</a>
         <a class="btn ghost" href="#review">Review translations</a>
       </div>
-      <div class="install">npx glotci init &amp;&amp; npx glotci run</div>
+      <div class="install">npx glotci init &amp;&amp; npx glotci check</div>
     </div>
-    <div class="term" aria-label="Example glotci run">
-<pre><span class="dim">$</span> npx glotci run
-messages/de.json: <span class="key">0 missing, 1 changed, 0 removed</span>
-messages/pl.json: <span class="key">0 missing, 1 changed, 0 removed</span>
-messages/ja.json: <span class="key">0 missing, 1 changed, 0 removed</span>
-<span class="ok">Translated 3 string(s) with anthropic/claude-opus-5-5.</span>
-
-<span class="dim">$</span> npx glotci check
-<span class="ok">All translations are present, up to date and pass the checks.</span></pre>
+    <div class="term" aria-label="Example glotci check">
+<pre style="white-space:pre-wrap"><span class="dim">$</span> npx glotci check
+messages/pl.json: greeting: <span class="key">missing placeholder(s): name</span>
+messages/pl.json: items: <span class="key">plural message is missing the pl case(s): few, many</span>
+messages/pl.json: save: <span class="key">translation is identical to the source (left untranslated?)</span>
+messages/de.json: trial: <span class="key">translation contains a note from the model</span>
+messages/ja.json: save: <span class="key">translation has no ja script characters</span></pre>
     </div>
   </div>
 </div>

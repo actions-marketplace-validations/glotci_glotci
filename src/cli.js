@@ -9,6 +9,9 @@ import { getLicense, activateLicense, removeStoredLicense, FREE_REVIEWS } from "
 import { createProvider } from "./providers.js";
 import { fromLingoConfig, fromInlangSettings, detectExisting, detectLayout } from "./migrate.js";
 
+const VERSION = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+const PER_FILE = 10;
+
 const HELP = `glotci - a CI gate for translations, whoever wrote them (check makes no LLM calls)
 
 Usage:
@@ -21,6 +24,7 @@ Usage:
   glotci run --all             same as --refresh for every target locale
   glotci check                 fail if any string is missing, out of date or breaks a check (no LLM calls)
   glotci check --require-review  also fail on translations nobody has approved in glotci review
+  glotci check --verbose       list every problem (by default at most ${PER_FILE} per file, plus a summary)
   glotci review                open a local page to review, edit and approve translations
                                (free for ${FREE_REVIEWS} approvals per repository; unlimited with a Team license)
   glotci license <key>         save your glotci Team license key for this computer
@@ -50,6 +54,8 @@ function parseArgs(argv) {
     else if (a === "--require-review") args.requireReview = true;
     else if (a === "--port") args.port = Number(argv[++i]);
     else if (a === "--no-open") args.noOpen = true;
+    else if (a === "--verbose") args.verbose = true;
+    else if (a === "-v" || a === "--version") args.version = true;
     else if (a === "-h" || a === "--help") args.help = true;
     else args._.push(a);
   }
@@ -69,6 +75,48 @@ function stepSummary(markdown) {
   if (file) fs.appendFileSync(file, markdown + "\n");
 }
 
+const KINDS = [
+  ["missing", / is missing$/],
+  ["out of date", /out of date/],
+  ["no longer in the source", /no longer exists/],
+  ["not reviewed", /has not been reviewed$/],
+  ["placeholders", /placeholder/],
+  ["plural forms", /plural message/],
+  ["left untranslated", /identical to the source/],
+  ["wrong script", /script characters/],
+  ["model notes", /note from the model/],
+  ["glossary", /glossary:/],
+  ["empty", /is empty$/],
+];
+
+/** At most PER_FILE problems per file unless verbose, then a count per kind, so a first run on a big project stays readable. */
+function printProblems(problems, verbose) {
+  const byFile = new Map();
+  for (const p of problems) {
+    const file = p.split(": ")[0];
+    if (!byFile.has(file)) byFile.set(file, []);
+    byFile.get(file).push(p);
+  }
+  let hidden = 0;
+  for (const [file, list] of byFile) {
+    const shown = verbose ? list : list.slice(0, PER_FILE);
+    for (const p of shown) console.error(`  ${p}`);
+    if (shown.length < list.length) {
+      console.error(`  ... and ${list.length - shown.length} more in ${file}`);
+      hidden += list.length - shown.length;
+    }
+  }
+  if (problems.length > PER_FILE) {
+    const counts = new Map();
+    for (const p of problems) {
+      const kind = KINDS.find(([, re]) => re.test(p))?.[0] ?? "other";
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    }
+    console.error(`  by kind: ${[...counts].map(([k, n]) => `${n} ${k}`).join(", ")}`);
+  }
+  if (hidden) console.error(`  (glotci check --verbose lists all ${problems.length})`);
+}
+
 function printStaleContexts(locales) {
   if (!locales?.length) return;
   const msg = `Instructions or glossary changed for ${locales.join(", ")} since those translations were made. Existing strings keep the old wording; run "glotci run --refresh ${locales.join(",")}" to refresh them.`;
@@ -80,6 +128,10 @@ export async function main(argv) {
   const args = parseArgs(argv);
   const cwd = path.resolve(args.cwd ?? process.cwd());
   const cmd = args._[0];
+  if (args.version || cmd === "version") {
+    console.log(VERSION);
+    return 0;
+  }
   if (args.help || !cmd) {
     console.log(HELP);
     return cmd || args.help ? 0 : 1;
@@ -151,7 +203,7 @@ export async function main(argv) {
       console.log("All translations are present, up to date and pass the checks.");
       return 0;
     }
-    for (const p of problems) console.error(`  ${p}`);
+    printProblems(problems, args.verbose);
     const unreviewed = problems.filter((p) => p.endsWith("has not been reviewed")).length;
     const hints = [];
     if (problems.length > unreviewed) hints.push(`"glotci run" fixes missing and out-of-date strings`);

@@ -18,7 +18,7 @@ npx glotci run
 `check` runs these on every translation in your files. `run` runs them on each new translation before writing it, and retries a failed string once with the problems sent back to the model.
 
 - Placeholders survive exactly: `{name}`, `{{count}}`, `%{name}`, `%name%`, `%s`, `%1$s`, `<b>…</b>`, `<0>…</0>`
-- ICU plurals keep their argument and include every form the target language needs (`other`, plus e.g. `few`/`many` for Polish), taken from `Intl.PluralRules`
+- ICU plurals keep their argument and include every form the target language needs for counts up to 1000 (`other`, plus e.g. `few`/`many` for Polish), taken from `Intl.PluralRules`; explicit selectors such as `=1` count
 - Not left in English: a translation that is an unchanged copy of a sentence fails; Japanese, Chinese and Korean translations must actually use that script
 - No model chatter: notes such as `(Note: …)` or a leading `Translation:` fail
 - Glossary terms: keep `"Acme": "*"` untranslated, or force `"budget": { "de": "Budget" }`

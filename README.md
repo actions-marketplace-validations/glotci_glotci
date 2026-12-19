@@ -81,6 +81,36 @@ Pass `args: "--refresh ja"` to refresh a locale after changing its instructions.
 
 Use `mode: commit` to commit translations straight to the branch instead of opening a pull request.
 
+## With Crowdin, Weblate or Transifex
+
+If translators work in a TMS, its sync opens pull requests with translation files, and those are where placeholders get renamed or plural forms go missing. Check them before they merge. Limit the check to pull requests that touch target files, so that a feature PR that only adds English strings isn't blocked while the translations are still on their way:
+
+```yaml
+# .github/workflows/translation-check.yml
+on:
+  pull_request:
+    paths:
+      - "messages/*.json"
+      - "!messages/en.json"   # your source file
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: glotci/glotci@v0
+        with:
+          mode: check
+```
+
+The check has to actually run on those PRs:
+
+- **Crowdin GitHub integration** adds `[ci skip]` to its commit messages by default, which stops GitHub Actions for that commit. Turn that option off for the check to run.
+- **Crowdin GitHub Action** opens its pull request with the token you give it. With the default `GITHUB_TOKEN`, GitHub doesn't start other workflows for it; use a personal access token or a GitHub App token, as Crowdin's own example does.
+- **Transifex** can prefix its commit messages to keep them out of workflow runs. Leave that off.
+- **Weblate** pushes through a fork unless you set a push branch. Pull requests from forks run `pull_request` workflows without secrets, which `mode: check` doesn't need; depending on your repository settings, a maintainer may have to approve the first run.
+
+A string the TMS hasn't delivered yet counts as missing, so a sync PR with only some languages done fails until the rest arrive.
+
 ## Configuration
 
 ```json

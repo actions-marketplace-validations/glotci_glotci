@@ -1,5 +1,5 @@
 name: glotci
-description: Translate new and changed UI strings with your own LLM key, check placeholders and glossary terms, and open a pull request.
+description: "CI gate for translations, whoever wrote them: placeholders, plural forms, untranslated copy, glossary. No LLM calls in check mode."
 branding:
   icon: globe
   color: blue

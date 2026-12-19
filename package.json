@@ -1,6 +1,6 @@
 {
   "name": "glotci",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "description": "CI gate for i18n translations, whoever wrote them: placeholders, plural forms, untranslated copy, wrong script, glossary. No LLM calls in check mode. Optional BYO-key translation.",
   "type": "module",
   "bin": {

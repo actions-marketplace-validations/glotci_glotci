@@ -189,11 +189,16 @@ export function missingPluralCategories(translation, locale) {
   for (const { type, selectors } of parseIcu(translation).plurals) {
     let byCat;
     try { byCat = categoryNumbers(locale, type); } catch { return []; }
+    const gaps = [];
     for (const [cat, numbers] of byCat) {
       if (cat === "other" || selectors.has(cat)) continue;
       if (numbers.every((n) => selectors.has(`=${n}`))) continue;
-      missing.add(cat);
+      gaps.push(cat);
     }
+    // In Russian or Polish, whole numbers never select "other", so "one / few / other" with the
+    // "many" wording in "other" renders correctly: "other" can stand in for one missing form.
+    if (!byCat.has("other") && gaps.length === 1) continue;
+    for (const g of gaps) missing.add(g);
   }
   const order = ["zero", "one", "two", "few", "many"];
   return [...missing].sort((x, y) => order.indexOf(x) - order.indexOf(y));

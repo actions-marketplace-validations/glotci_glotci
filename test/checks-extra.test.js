@@ -74,3 +74,11 @@ test("identical copies of names, product labels and bare plurals are not flagged
     assert.equal(checkTranslation({ source: text, translation: text, locale: "fr" }).errors.length, 0, text);
   }
 });
+
+test("'other' may stand in for one form when whole numbers never select it (ru, pl)", () => {
+  assert.deepEqual(missingPluralCategories("{n, plural, one {# задача} few {# задачи} other {# задач}}", "ru"), []);
+  assert.deepEqual(missingPluralCategories("{n, plural, one {# faktura} few {# faktury} other {# faktur}}", "pl"), []);
+  assert.deepEqual(missingPluralCategories("{n, plural, one {# задача} other {# задач}}", "ru"), ["few", "many"]);
+  // Czech: 5 selects "other", so a missing "few" is never covered by it.
+  assert.deepEqual(missingPluralCategories("{n, plural, one {# soubor} other {# souborů}}", "cs"), ["few"]);
+});
